@@ -25,6 +25,14 @@ Processing multi-million-row NYC TLC Yellow Taxi trip datasets (`11,382,048` row
 
 ## Architecture & Pipeline
 
+### AWS Cloud Medallion Pipeline Overview
+
+![AWS Serverless Data Pipeline Architecture](assets/aws_data_pipeline_architecture.png)
+
+*Core end-to-end AWS serverless data pipeline: S3 Medallion storage (Bronze → Silver → Gold), AWS Lambda S3 triggers, AWS Glue PySpark ETL jobs, and downstream Glue Data Catalog, Athena, Power BI, and ML consumption.*
+
+### Implemented Code Flow
+
 The diagram below reflects the **actual implemented flow in this repository**, including the manual hand-offs between the AWS ETL pipeline, local ML training notebooks, and the inference service.
 
 ```mermaid
@@ -60,7 +68,13 @@ flowchart LR
 ```
 
 - **Local ETL Drafts**: `notebooks/bronze-to-silver.ipynb` and `notebooks/silver-to-gold.ipynb` are local PySpark prototyping notebooks reading `data/bronze/` -> `data/silver/` -> `data/gold/`.
-- **External AWS Services (Outside Repo)**: Architecture diagrams in `assets/work_flow_pipeline.png` and `assets/ImplementationFlow.png` also illustrate AWS Glue Data Catalog, AWS Athena, Power BI, IAM, CloudWatch, and EC2 behind an AWS Load Balancer. No IaC (Terraform/SAM/CDK), Athena SQL, or Power BI files are committed in this repository.
+- **External AWS Services (Outside Repo)**: The cloud architecture diagrams (`assets/aws_data_pipeline_architecture.png` and `assets/aws_deployment_architecture.png`) also illustrate AWS Glue Data Catalog, AWS Athena, Power BI, IAM, CloudWatch, and EC2 behind an AWS Load Balancer. No IaC (Terraform/SAM/CDK), Athena SQL, or Power BI files are committed in this repository.
+
+### Cloud Deployment Architecture
+
+![AWS Cloud Deployment Architecture](assets/aws_deployment_architecture.png)
+
+*Containerized inference deployment on AWS (`us-east-1` VPC): Docker image pushed to Docker Hub, pulled onto EC2 instances, and served to clients behind an AWS Load Balancer (provisioned outside this repository).*
 
 ---
 
@@ -102,6 +116,8 @@ flowchart LR
 | `fare_amount`, `extra_amount`, `mta_tax_amount`, `tip_amount`, `tolls_amount`, `improvement_surcharge`, `total_amount` | `double` | `fare_amount`, `extra`, `mta_tax`, `tip_amount`, `tolls_amount`, `improvement_surcharge`, `total_amount` |
 
 ### Gold Star Schema (Parquet on S3)
+
+![Gold Layer Star Schema](assets/gold_star_schema.png)
 
 | Table | S3 Prefix | Key / Partition | Columns |
 |---|---|---|---|
@@ -160,10 +176,10 @@ Implemented in `notebooks/machine-learning.ipynb` (regression predicting `fare_a
 ```text
 cloud-taxi-price-pipeline/
 ├── assets/
-│   ├── ImplementationFlow.png
-│   ├── interface.png
-│   ├── schema_diagram.drawio.png
-│   └── work_flow_pipeline.png
+│   ├── aws_data_pipeline_architecture.png
+│   ├── aws_deployment_architecture.png
+│   ├── gold_star_schema.png
+│   └── inference_web_ui.png
 ├── src/
 │   ├── glue/
 │   │   ├── etl_bronze_to_silver.py
@@ -329,6 +345,12 @@ Evaluated on the 20% test split of `1,886,177` sampled records (from `47,248,456
 - **TODO:** Add measured AWS Glue job runtime, DPU configuration, and throughput per monthly file from AWS Glue job run history.
 - **TODO:** Add Bronze-to-Silver valid record retention rate from actual Glue run logs.
 - **TODO:** Add measured inference API latency (p50/p95) and AWS monthly cost breakdown.
+
+### Deployed Inference Web Interface
+
+![Deployed NYC Taxi Fare Prediction Web UI](assets/inference_web_ui.png)
+
+*Deployed React + Leaflet web interface for interactive pickup/dropoff selection within NYC bounds, OSRM route visualization, and real-time fare prediction.*
 
 ---
 
