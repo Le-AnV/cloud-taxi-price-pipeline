@@ -7,8 +7,13 @@ import boto3
 from botocore.exceptions import ClientError
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
-from pyspark.errors.exceptions.base import AnalysisException
+try:
+    from pyspark.errors.exceptions.base import AnalysisException
+except ImportError:  # PySpark < 3.4 (e.g., AWS Glue 4.0 / Spark 3.3)
+    from pyspark.sql.utils import AnalysisException  # type: ignore[no-redef]
 from awsglue.utils import getResolvedOptions  # type: ignore
+
+DEFAULT_OUTPUT_BUCKET = "nyc-yellow-taxi-data-lake"
 
 """ETL job: Silver -> Gold
 
@@ -292,45 +297,65 @@ def create_fact_trips(silver_df: DataFrame) -> DataFrame:
     return fact_trips
 
 
+def resolve_output_bucket(input_path: str) -> str:
+    """Resolve the target Gold S3 bucket from CLI args, env, or INPUT_PATH."""
+
+    if "--OUTPUT_BUCKET" in sys.argv:
+        return getResolvedOptions(args=sys.argv, options=["OUTPUT_BUCKET"])[
+            "OUTPUT_BUCKET"
+        ]
+
+    env_bucket = os.environ.get("OUTPUT_BUCKET")
+    if env_bucket:
+        return env_bucket
+
+    if input_path.startswith("s3://"):
+        bucket_name, _ = split_s3_path(input_path)
+        return bucket_name
+
+    return DEFAULT_OUTPUT_BUCKET
+
+
 def main() -> None:
     """Read silver data and update the gold layer."""
 
     args = get_job_args()
     input_path = args["INPUT_PATH"]
+    output_bucket = resolve_output_bucket(input_path)
 
     silver_df = spark.read.parquet(input_path)
 
     update_dimension(
         new_dim_df=create_dim_date(silver_df),
-        bucket_name="nyc-yellow-taxi-data-lake",
+        bucket_name=output_bucket,
         prefix="gold/dim_date/",
         business_key_columns=["date_key"],
     )
 
     update_dimension(
         new_dim_df=create_dim_vendor(silver_df),
-        bucket_name="nyc-yellow-taxi-data-lake",
+        bucket_name=output_bucket,
         prefix="gold/dim_vendor/",
         business_key_columns=["vendor_id"],
     )
 
     update_dimension(
         new_dim_df=create_dim_payment(silver_df),
-        bucket_name="nyc-yellow-taxi-data-lake",
+        bucket_name=output_bucket,
         prefix="gold/dim_payment/",
         business_key_columns=["payment_type"],
     )
 
     update_dimension(
         new_dim_df=create_dim_rate_code(silver_df),
-        bucket_name="nyc-yellow-taxi-data-lake",
+        bucket_name=output_bucket,
         prefix="gold/dim_rate_code/",
         business_key_columns=["rate_code_id"],
     )
 
     update_fact(
         new_fact_df=create_fact_trips(silver_df),
-        bucket_name="nyc-yellow-taxi-data-lake",
+        bucket_name=output_bucket,
         prefix="gold/fact_trips/",
     )
 

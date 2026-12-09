@@ -1,0 +1,11 @@
+# Core ETL & notebook dependencies (awsglue is provided by the AWS Glue runtime)
+# Inference service dependencies are defined in inference/requirements.txt
+pyspark>=3.4.0
+boto3
+botocore
+pandas>=2.2.0
+numpy>=1.26.0
+scikit-learn>=1.5.0
+joblib>=1.4.0
+matplotlib
+seaborn

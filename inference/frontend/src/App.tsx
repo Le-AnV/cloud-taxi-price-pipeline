@@ -246,7 +246,7 @@ export default function App() {
             {dropoff ? (
               <Marker position={dropoff} icon={createMarker("#f97316")} />
             ) : null}
-            {route.length === 2 ? (
+            {route.length >= 2 ? (
               <Polyline
                 positions={route}
                 pathOptions={{ color: "#111827", weight: 4 }}
