@@ -1,21 +1,29 @@
-# VITUAL ENVIRONMENT
+# VIRTUAL ENVIRONMENT
 .venv/
 
-# PYTHON CACHE
+# PYTHON CACHE & PACKAGING
 **/__pycache__/
 **/*.pyc
 **/*.pyo
 **/*.pyd
-__init__.py
+*.egg-info/
+
+# JUPYTER, LOGS & OS
+**/.ipynb_checkpoints/
+*.log
+.DS_Store
 
 # FRONTEND
 inference/frontend/node_modules/
 inference/frontend/dist/
 inference/frontend/.vite/
 
-# ENV FILE
+# ENV FILES
 .env
+.env.*
+!.env.example
 inference/.env
+!inference/.env.example
 inference/frontend/.env
 
 # DATASET
@@ -25,6 +33,8 @@ data/
 artifacts/
 
 # MODELS
-models/
+/models/
+inference/models/*
+!inference/models/.gitkeep
 *.pth
 *.pkl

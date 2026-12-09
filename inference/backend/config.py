@@ -26,7 +26,6 @@ class Settings(BaseSettings):
     cors_origins: List[str] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://localhost:5173"]
     )
-    nyc_boundary_geojson_path: Path = Path("assets/nyc_boundary.geojson")
     model_path: Path = Path("models/gradient_boosting_model_v3.pkl")
     fallback_model_path: Path = Path("models/random_forest_model_v3.pkl")
     osrm_base_url: AnyHttpUrl = "https://router.project-osrm.org"
