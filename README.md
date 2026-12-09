@@ -9,8 +9,7 @@ A Big Data course project implementing an event-driven, serverless **Medallion d
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-%3E%3D1.5.0-F7931E.svg)
 ![React](https://img.shields.io/badge/React-18.3-61DAFB.svg)
 ![Docker](https://img.shields.io/badge/Docker-Multi--stage-2496ED.svg)
-
-> **TODO:** Add a `LICENSE` file at the repository root and add the corresponding license badge.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
 
@@ -127,7 +126,7 @@ Implemented in `notebooks/machine-learning.ipynb` (regression predicting `fare_a
    - Applies Spark IQR outlier removal (`approxQuantile` with `relativeError=0.01`, `contamination=1.5`) across numeric columns.
 2. **Feature Engineering**:
    - Computes `manhattan_dist` (degree-based L1 distance), `haversine_dist` (miles, Earth radius `3956.0`), `est_speed`, `pickup_hour_sin`, and `pickup_hour_cos`.
-   - Cell 18 selects 10 model features (`trip_distance_miles`, `pickup_latitude`, `pickup_longitude`, `dropoff_latitude`, `dropoff_longitude`, `manhattan_dist`, `haversine_dist`, `rate_code_name`, `vendor_name`, `weekday`) and samples `5%` (`seed=42`, `1,886,177` rows) into Pandas. *(Note: an unexecuted cell at lines 835–845 also lists `duration_minutes` and `est_speed`.)*
+   - Cell 18 selects 10 model features (`trip_distance_miles`, `pickup_latitude`, `pickup_longitude`, `dropoff_latitude`, `dropoff_longitude`, `manhattan_dist`, `haversine_dist`, `rate_code_name`, `vendor_name`, `weekday`) and samples `5%` (`seed=42`, `1,886,177` rows) into Pandas.
 3. **Training & Preprocessing**:
    - Split: `train_test_split(test_size=0.2, random_state=42, shuffle=True)`.
    - `ColumnTransformer`: `StandardScaler` (for Linear Regression) or `"passthrough"` (for tree models) on numeric features + `OneHotEncoder(handle_unknown="ignore")` on categorical features.
@@ -144,15 +143,15 @@ Implemented in `notebooks/machine-learning.ipynb` (regression predicting `fare_a
 | Layer | Technology | Verified Version | Source |
 |---|---|---|---|
 | **Cloud Storage** | Amazon S3 | Managed AWS service | `src/glue/`, `src/lambda/` |
-| **Distributed ETL** | AWS Glue, PySpark | **TODO:** Confirm Glue/PySpark version (`>=3.4` required by `pyspark.errors` in `etl_silver_to_gold.py:10`) | `src/glue/*.py` |
-| **Event Orchestration** | AWS Lambda, `boto3`, `botocore` | Not pinned in repo | `src/lambda/*.py`, `src/glue/etl_silver_to_gold.py` |
+| **Distributed ETL** | AWS Glue, PySpark | `pyspark>=3.4.0` in `requirements.txt` (Glue 4.0 / 5.0 compatible via `AnalysisException` fallback); **TODO:** Confirm exact AWS Glue version used in AWS Console | `src/glue/*.py`, `requirements.txt` |
+| **Event Orchestration** | AWS Lambda, `boto3`, `botocore` | Declared in `requirements.txt` (unpinned) | `src/lambda/*.py`, `src/glue/etl_silver_to_gold.py` |
 | **Python Runtime** | Python | `3.10` (`3.10-slim` Docker, `3.10.12` notebooks) | `inference/Dockerfile:12`, `notebooks/*.ipynb` |
-| **ML & Analytics** | `scikit-learn`, `pandas`, `numpy`, `joblib`, `matplotlib`, `seaborn` | `scikit-learn>=1.5.0`, `pandas>=2.2.0`, `numpy>=1.26.0`, `joblib>=1.4.0` (`matplotlib`, `seaborn` unpinned) | `inference/requirements.txt`, `notebooks/machine-learning.ipynb` |
+| **ML & Analytics** | `scikit-learn`, `pandas`, `numpy`, `joblib`, `matplotlib`, `seaborn` | `scikit-learn>=1.5.0`, `pandas>=2.2.0`, `numpy>=1.26.0`, `joblib>=1.4.0` (`matplotlib`, `seaborn` declared unpinned in `requirements.txt`) | `requirements.txt`, `inference/requirements.txt`, `notebooks/machine-learning.ipynb` |
 | **Inference API** | `fastapi`, `uvicorn`, `httpx`, `pydantic-settings`, `python-dotenv` | `fastapi>=0.115.0`, `uvicorn[standard]>=0.30.0`, `httpx>=0.27.0`, `pydantic-settings>=2.4.0`, `python-dotenv>=1.0.1` | `inference/requirements.txt` |
 | **Frontend UI** | React, TypeScript, Vite, Leaflet, React-Leaflet, Axios | `react ^18.3.1`, `typescript ^5.6.3`, `vite ^5.4.10`, `leaflet ^1.9.4`, `react-leaflet ^4.2.1`, `axios ^1.7.9` | `inference/frontend/package.json` |
 | **Routing & Packaging** | OSRM Public API, Docker | `node:20-slim`, `python:3.10-slim` | `inference/Dockerfile`, `routing_service.py` |
 
-> **Dependency Note**: There is no root `requirements.txt` or `pyproject.toml`. Libraries imported by `src/` and `notebooks/` (`pyspark`, `awsglue`, `boto3`, `botocore`, `matplotlib`, `seaborn`) are not declared in any dependency manifest in this repository.
+> **Dependency Note**: Root `requirements.txt` declares ETL and notebook packages (`awsglue` is supplied by the AWS Glue runtime), while `inference/requirements.txt` declares inference API dependencies.
 
 ---
 
@@ -163,7 +162,7 @@ cloud-taxi-price-pipeline/
 ├── assets/
 │   ├── ImplementationFlow.png
 │   ├── interface.png
-│   ├── schema diagram.drawio.png
+│   ├── schema_diagram.drawio.png
 │   └── work_flow_pipeline.png
 ├── src/
 │   ├── glue/
@@ -200,16 +199,21 @@ cloud-taxi-price-pipeline/
 │   │   ├── tsconfig.json
 │   │   └── vite.config.ts
 │   ├── docs/
-│   │   ├── inplementation.md
-│   │   ├── proplem_definition_v1.md
-│   │   └── proplem_definition_v2.md
+│   │   ├── implementation.md
+│   │   ├── problem_definition_v1.md
+│   │   └── problem_definition_v2.md
+│   ├── models/
+│   │   └── .gitkeep
 │   ├── .dockerignore
 │   ├── .env.example
 │   ├── Dockerfile
 │   ├── README.md
 │   └── requirements.txt
+├── .env.example
 ├── .gitignore
-└── README.md
+├── LICENSE
+├── README.md
+└── requirements.txt
 ```
 
 ---
@@ -223,7 +227,7 @@ cloud-taxi-price-pipeline/
 
 ### 1. Cloud Medallion ETL (AWS S3 + Lambda + Glue)
 1. Deploy `src/glue/etl_bronze_to_silver.py` and `src/glue/etl_silver_to_gold.py` as two AWS Glue PySpark jobs.
-2. Deploy `src/lambda/bronze_to_silver_trigger.py` (S3 `ObjectCreated` trigger on `bronze/`, env `GLUE_JOB_NAME=<BRONZE_TO_SILVER_JOB>`) and `src/lambda/silver_to_gold_trigger.py` (S3 `ObjectCreated` trigger on `silver/` with `.parquet` suffix filter recommended, env `GLUE_JOB_NAME=<SILVER_TO_GOLD_JOB>`).
+2. Deploy `src/lambda/bronze_to_silver_trigger.py` (S3 `ObjectCreated` trigger on `bronze/`, env `GLUE_JOB_NAME=<BRONZE_TO_SILVER_JOB>`) and `src/lambda/silver_to_gold_trigger.py` (S3 `ObjectCreated` trigger on `silver/`, env `GLUE_JOB_NAME=<SILVER_TO_GOLD_JOB>`; automatically skips non-`.parquet` objects such as `_SUCCESS`).
 3. Trigger the pipeline by uploading a monthly raw file following the partition convention, or start Glue jobs manually via AWS CLI:
 
 ```bash
@@ -241,13 +245,12 @@ aws glue start-job-run \
   --arguments '{"--INPUT_PATH":"s3://<BUCKET>/silver/year=2016/month=02/"}'
 ```
 
-- **Caveats**: Both Glue scripts import `awsglue.utils.getResolvedOptions` (cannot run standalone outside AWS Glue without mocking). `src/glue/etl_silver_to_gold.py` hardcodes output bucket `nyc-yellow-taxi-data-lake`.
+- **Caveats**: Both Glue scripts import `awsglue.utils.getResolvedOptions` (cannot run standalone outside AWS Glue without mocking). `src/glue/etl_silver_to_gold.py` resolves the target Gold bucket from optional `--OUTPUT_BUCKET`, `OUTPUT_BUCKET` env var, or the `s3://` bucket in `--INPUT_PATH` (fallback `nyc-yellow-taxi-data-lake`).
 - **TODO:** Document the AWS Glue worker type, DPU count, IAM role policies, and S3 event notification suffix filters used in AWS Console.
 
 ### 2. Local ETL Prototyping & ML Training (`notebooks/`)
 - Place downloaded Gold Parquet tables under `data/gold/parquet/{fact_trips,dim_date,dim_vendor,dim_payment,dim_rate_code}/` and run `notebooks/machine-learning.ipynb` from the `notebooks/` directory.
 - **Caveats**:
-  - `notebooks/machine-learning.ipynb` contains an unexecuted cell (lines 835–845) referencing `duration_minutes` and `est_speed`, which are absent from `df` produced in cell 18—align `FEATURE_NUMERIC_COLS` to the 7 numeric columns before running top-to-bottom.
   - Trained `.pkl` files are written to `../models/` and must be manually copied to `inference/models/` before running the inference service.
 
 ### 3. Real-Time Inference Service (`inference/`)
@@ -264,7 +267,7 @@ cd inference && uvicorn backend.app:app --reload --port 8000
 cd inference/frontend && npm run dev
 ```
 
-- **Caveats**: `inference/Dockerfile:28` runs `COPY models ./models`, so `docker build` fails unless `inference/models/` is populated locally (`models/` is gitignored).
+- **Caveats**: `inference/models/.gitkeep` ensures `docker build` succeeds out-of-the-box, while trained `.pkl` model files are still required in `inference/models/` at runtime for `POST /api/v1/predict`.
 
 ---
 
@@ -275,6 +278,7 @@ cd inference/frontend && npm run dev
 | Variable | Component | Default / Placeholder | Purpose |
 |---|---|---|---|
 | `GLUE_JOB_NAME` | `src/lambda/*.py` | `<GLUE_JOB_NAME>` (required) | Target AWS Glue job started by Lambda |
+| `OUTPUT_BUCKET` | `src/glue/etl_silver_to_gold.py` | Derived from `INPUT_PATH` S3 bucket (fallback `nyc-yellow-taxi-data-lake`) | Optional S3 bucket override for Gold outputs (also accepts `--OUTPUT_BUCKET` CLI arg) |
 | `BACKEND_HOST` / `BACKEND_PORT` | `inference/backend/config.py` | `0.0.0.0` / `8000` | Uvicorn bind host and port |
 | `API_V1_PREFIX` | `inference/backend/config.py` | `/api/v1` | FastAPI route prefix |
 | `LOG_LEVEL` | `inference/backend/config.py` | `INFO` | Python logging verbosity |
@@ -282,11 +286,10 @@ cd inference/frontend && npm run dev
 | `MODEL_PATH` | `inference/backend/config.py` | `models/gradient_boosting_model_v3.pkl` | Primary serialized scikit-learn pipeline |
 | `FALLBACK_MODEL_PATH` | `inference/backend/config.py` | `models/random_forest_model_v3.pkl` | Secondary fallback model |
 | `OSRM_BASE_URL` / `OSRM_PROFILE` | `inference/backend/config.py` | `https://router.project-osrm.org` / `driving` | Routing API endpoint and profile |
-| `NYC_BOUNDARY_GEOJSON_PATH` | `inference/backend/config.py` | `assets/nyc_boundary.geojson` | Defined in settings but unused in code |
 | `VITE_BACKEND_BASE_URL` | `inference/frontend/src/App.tsx` | `http://localhost:8000/api/v1` (`/api/v1` in Docker) | Frontend API base URL |
 
 ### Key Hardcoded Constants & Parameters
-- **Gold S3 bucket**: `nyc-yellow-taxi-data-lake` (`src/glue/etl_silver_to_gold.py:305-333`).
+- **Default Gold S3 bucket fallback**: `DEFAULT_OUTPUT_BUCKET = "nyc-yellow-taxi-data-lake"` (`src/glue/etl_silver_to_gold.py:16`, used only when `--OUTPUT_BUCKET`, `OUTPUT_BUCKET`, and `s3://` `INPUT_PATH` are absent).
 - **S3 prefixes**: `bronze/`, `silver/`, `gold/{dim_date,dim_vendor,dim_payment,dim_rate_code,fact_trips}/`.
 - **Rush hour windows**: `pickup_hour` in `7–9` or `16–19` (`src/glue/etl_silver_to_gold.py:258`).
 - **Local Spark ML settings**: `local[*]`, `spark.driver.memory=4g`, `spark.driver.maxResultSize=2g`, `spark.sql.execution.arrow.pyspark.enabled=true`, `spark.sql.files.maxPartitionBytes=33554432` (32 MB) (`notebooks/machine-learning.ipynb:55-62`).
@@ -298,8 +301,8 @@ cd inference/frontend && npm run dev
 ## Engineering Reliability
 
 ### Implemented in Code
-- **Input & Path Validation**: Rejects unsupported Bronze file extensions (`ValueError` in `etl_bronze_to_silver.py:39`), invalid `s3://` URIs (`etl_silver_to_gold.py:41`), and non-`bronze/` keys (`bronze_to_silver_trigger.py:25`).
-- **Safe S3 Existence Checks**: `path_exists()` and `read_existing_parquet()` in `etl_silver_to_gold.py` handle missing buckets/prefixes (`NoSuchBucket`/`404` `ClientError` and `AnalysisException`).
+- **Input & Path Validation**: Rejects unsupported Bronze file extensions (`ValueError` in `etl_bronze_to_silver.py:39`), invalid `s3://` URIs (`etl_silver_to_gold.py:41`), and non-`bronze/` keys (`bronze_to_silver_trigger.py:25`); skips non-`.parquet` or out-of-prefix Silver events (`silver_to_gold_trigger.py:25-33`).
+- **Safe S3 Existence Checks & Glue Compatibility**: `path_exists()` and `read_existing_parquet()` in `etl_silver_to_gold.py` handle missing buckets/prefixes (`NoSuchBucket`/`404` `ClientError` and `AnalysisException` with PySpark 3.3 / 3.4+ import fallback).
 - **Deduplication & Deterministic Keys**: Dimension tables deduplicate on business keys (`dropDuplicates(business_key_columns)`); `fact_trips` generates a deterministic SHA-256 `trip_id`.
 - **ML & Serving Safeguards**: Fixed random seeds (`42`), `OneHotEncoder(handle_unknown="ignore")`, primary/fallback model loading in `PredictionService`, Pydantic coordinate range validation (`PredictRequest`), frontend NYC bounding-box check, `10.0s` OSRM timeout, Python `logging`, and `GET /api/v1/health`.
 
@@ -334,6 +337,14 @@ Evaluated on the 20% test split of `1,886,177` sampled records (from `47,248,456
 - **Training-Serving Feature Skew**: `manhattan_dist` is computed in raw coordinate degrees during training (`notebooks/machine-learning.ipynb:334-336`) vs. miles (with double-applied cosine) in serving (`feature_engineering_service.py:60-66`), and `weekday` is an integer (`1–7`) in training vs. a weekday string (`"Monday"`) in serving (`feature_engineering_service.py:88`). Unifying feature logic in a shared module and retraining is top priority.
 - **S3 Read/Overwrite & Idempotency**: `update_dimension()` lazily reads and overwrites the same S3 path (`etl_silver_to_gold.py:101-110`), and `update_fact()` blindly appends (`etl_silver_to_gold.py:122-130`). Migrating Gold tables to **Apache Iceberg** or **Delta Lake** (with `MERGE INTO`) or staging-path atomic swaps will make jobs safe and idempotent.
 - **Bronze → Silver Scalability & Data Quality**: Replace `coalesce(1)` (`etl_bronze_to_silver.py:153`), move `dropna()` after type casting, and add domain validation/quarantine rules in Glue rather than deferring filtering to the ML notebook.
-- **Lambda & Parameterization**: Parameterize the hardcoded `nyc-yellow-taxi-data-lake` bucket, iterate over all `event["Records"]` in both Lambdas, filter `.parquet` keys, and add SQS/DLQ or Step Functions orchestration.
-- **Inference Fixes**: Load the `joblib` model once at FastAPI startup (`lifespan`) instead of per `POST /predict` call (`routes.py:31`), and fix `route.length === 2` → `route.length >= 2` in `inference/frontend/src/App.tsx:249` so multi-point OSRM polylines render.
-- **Engineering Hygiene**: Add IaC (Terraform/SAM), a root dependency manifest, `pytest` unit tests, CI checks, and S3-backed model versioning to connect training and inference.
+- **Lambda Orchestration**: Iterate over all `event["Records"]` in both Lambdas and add SQS/DLQ or Step Functions orchestration to handle Glue concurrency limits and retries.
+- **Inference Performance**: Load the `joblib` model once at FastAPI startup (`lifespan`) instead of per `POST /predict` call (`routes.py:31`), reuse `httpx.AsyncClient`, and self-host OSRM or add fallback routing.
+- **Engineering Hygiene**: Add IaC (Terraform/SAM), `pytest` unit tests, CI checks, and S3-backed model versioning to connect training and inference.
+
+---
+
+## Author
+
+**An Le**  
+[![GitHub](https://img.shields.io/badge/GitHub-@Le--AnV-181717?style=flat-square&logo=github)](https://github.com/Le-AnV)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-An%20Le-0A66C2?style=flat-square&logo=linkedin)](https://www.linkedin.com/in/an-le-van-87b267371/)
