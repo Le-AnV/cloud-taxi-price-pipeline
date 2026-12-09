@@ -36,34 +36,44 @@ Processing multi-million-row NYC TLC Yellow Taxi trip datasets (`11,382,048` row
 The diagram below reflects the **actual implemented flow in this repository**, including the manual hand-offs between the AWS ETL pipeline, local ML training notebooks, and the inference service.
 
 ```mermaid
-flowchart LR
-    subgraph AWS["AWS Serverless Medallion Pipeline (src/)"]
+flowchart TD
+    subgraph STAGE1["1. Bronze to Silver ETL (src/)"]
         direction LR
-        S3B["S3 Bronze (CSV / Parquet)"] --> L1["Lambda: bronze_to_silver_trigger.py"]
-        L1 --> G1["AWS Glue PySpark: etl_bronze_to_silver.py"]
+        S3B["S3 Bronze (CSV / Parquet)"] --> L1["Lambda Trigger 1"]
+        L1 --> G1["Glue PySpark: etl_bronze_to_silver.py"]
         G1 --> S3S["S3 Silver (Parquet)"]
-        S3S --> L2["Lambda: silver_to_gold_trigger.py"]
-        L2 --> G2["AWS Glue PySpark: etl_silver_to_gold.py"]
-        G2 --> S3G["S3 Gold Star Schema (fact_trips + 4 dims)"]
     end
 
-    subgraph LOCAL_ML["Local ML Training (notebooks/ - Disconnected)"]
+    subgraph STAGE2["2. Silver to Gold Star Schema ETL (src/)"]
         direction LR
-        LG["Local Gold Parquet (data/gold/parquet/)"] --> SP["Local PySpark Join, Cleaning & 5% Sample"]
-        SP --> SK["Scikit-learn Pipelines (LR / RF / GBR)"]
-        SK --> PKL["Local Models (models/*_v3.pkl)"]
+        L2["Lambda Trigger 2"] --> G2["Glue PySpark: etl_silver_to_gold.py"]
+        G2 --> S3G["S3 Gold (fact_trips + 4 dims)"]
     end
 
-    subgraph INFER["Real-Time Inference Service (inference/ - Disconnected)"]
+    subgraph BI["3a. BI & Analytics (External AWS Console)"]
         direction LR
-        UI["React + Leaflet UI (App.tsx)"] --> API["FastAPI Backend (/api/v1/predict)"]
-        API --> OSRM["OSRM Public Routing API"]
-        OSRM --> FE["Feature Engineering Service"]
-        FE --> PRED["Prediction Service (joblib)"]
+        CAT["AWS Glue Data Catalog"] --> ATH["AWS Athena"]
+        ATH --> PBI["Power BI"]
+    end
+
+    subgraph LOCAL_ML["3b. Offline ML Training (notebooks/)"]
+        direction LR
+        LG["Local Gold Parquet"] --> SP["PySpark Join & 5% Sample"]
+        SP --> SK["Scikit-learn Pipelines"]
+        SK --> PKL["models/*_v3.pkl"]
+    end
+
+    subgraph INFER["4. Real-Time Inference Service (inference/)"]
+        direction LR
+        UI["React + Leaflet UI"] --> API["FastAPI Backend"]
+        API --> OSRM["OSRM Routing + Feature Eng."]
+        OSRM --> PRED["Prediction Service (joblib)"]
         PRED --> API
     end
 
-    S3G -. "Manual export / local copy" .-> LG
+    S3S --> L2
+    S3G -. "Catalog crawl (external)" .-> CAT
+    S3G -. "Manual export to data/gold/" .-> LG
     PKL -. "Manual copy to inference/models/" .-> PRED
 ```
 
@@ -231,59 +241,6 @@ cloud-taxi-price-pipeline/
 ├── README.md
 └── requirements.txt
 ```
-
----
-
-## How to Run
-
-### Prerequisites
-- **AWS Cloud ETL**: AWS account with S3 bucket, AWS Glue (PySpark >= 3.4 runtime), AWS Lambda, and IAM roles granting S3 read/write and `glue:StartJobRun`.
-- **Local Notebooks**: Python 3.10, JDK (for local PySpark), Jupyter, and PySpark/ML packages (`pyspark`, `pandas`, `numpy`, `scikit-learn`, `joblib`, `matplotlib`, `seaborn`).
-- **Inference Service**: Docker (recommended) or Python 3.10 + Node.js 20, plus outbound internet access to OSRM (`https://router.project-osrm.org`).
-
-### 1. Cloud Medallion ETL (AWS S3 + Lambda + Glue)
-1. Deploy `src/glue/etl_bronze_to_silver.py` and `src/glue/etl_silver_to_gold.py` as two AWS Glue PySpark jobs.
-2. Deploy `src/lambda/bronze_to_silver_trigger.py` (S3 `ObjectCreated` trigger on `bronze/`, env `GLUE_JOB_NAME=<BRONZE_TO_SILVER_JOB>`) and `src/lambda/silver_to_gold_trigger.py` (S3 `ObjectCreated` trigger on `silver/`, env `GLUE_JOB_NAME=<SILVER_TO_GOLD_JOB>`; automatically skips non-`.parquet` objects such as `_SUCCESS`).
-3. Trigger the pipeline by uploading a monthly raw file following the partition convention, or start Glue jobs manually via AWS CLI:
-
-```bash
-# Event-driven trigger via S3 upload
-aws s3 cp yellow_tripdata_2016-02.csv s3://<BUCKET>/bronze/year=2016/month=02/yellow_tripdata_2016-02.csv
-
-# Manual AWS Glue Job 1 (Bronze -> Silver)
-aws glue start-job-run \
-  --job-name <BRONZE_TO_SILVER_JOB> \
-  --arguments '{"--INPUT_PATH":"s3://<BUCKET>/bronze/year=2016/month=02/yellow_tripdata_2016-02.csv","--OUTPUT_PATH":"s3://<BUCKET>/silver/year=2016/month=02/"}'
-
-# Manual AWS Glue Job 2 (Silver -> Gold)
-aws glue start-job-run \
-  --job-name <SILVER_TO_GOLD_JOB> \
-  --arguments '{"--INPUT_PATH":"s3://<BUCKET>/silver/year=2016/month=02/"}'
-```
-
-- **Caveats**: Both Glue scripts import `awsglue.utils.getResolvedOptions` (cannot run standalone outside AWS Glue without mocking). `src/glue/etl_silver_to_gold.py` resolves the target Gold bucket from optional `--OUTPUT_BUCKET`, `OUTPUT_BUCKET` env var, or the `s3://` bucket in `--INPUT_PATH` (fallback `nyc-yellow-taxi-data-lake`).
-- **TODO:** Document the AWS Glue worker type, DPU count, IAM role policies, and S3 event notification suffix filters used in AWS Console.
-
-### 2. Local ETL Prototyping & ML Training (`notebooks/`)
-- Place downloaded Gold Parquet tables under `data/gold/parquet/{fact_trips,dim_date,dim_vendor,dim_payment,dim_rate_code}/` and run `notebooks/machine-learning.ipynb` from the `notebooks/` directory.
-- **Caveats**:
-  - Trained `.pkl` files are written to `../models/` and must be manually copied to `inference/models/` before running the inference service.
-
-### 3. Real-Time Inference Service (`inference/`)
-Ensure `inference/models/gradient_boosting_model_v3.pkl` (or fallback `random_forest_model_v3.pkl`) exists first.
-
-```bash
-# Option A: Full-stack multi-stage Docker container (API + React UI on port 8000)
-cd inference
-docker build -t nyc-taxi-inference .
-docker run --rm -p 8000:8000 nyc-taxi-inference
-
-# Option B: Local development (two terminals)
-cd inference && uvicorn backend.app:app --reload --port 8000
-cd inference/frontend && npm run dev
-```
-
-- **Caveats**: `inference/models/.gitkeep` ensures `docker build` succeeds out-of-the-box, while trained `.pkl` model files are still required in `inference/models/` at runtime for `POST /api/v1/predict`.
 
 ---
 
