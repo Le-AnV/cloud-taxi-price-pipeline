@@ -10,7 +10,6 @@ glue_client = boto3.client("glue")
 GLUE_JOB_NAME = os.environ["GLUE_JOB_NAME"]
 
 SILVER_PREFIX = "silver/"
-GOLD_PREFIX = "gold/"
 
 
 def lambda_handler(event, context):
@@ -22,6 +21,16 @@ def lambda_handler(event, context):
 
     bucket_name = record["s3"]["bucket"]["name"]
     object_key = urllib.parse.unquote_plus(record["s3"]["object"]["key"])
+
+    if not object_key.startswith(SILVER_PREFIX) or not object_key.lower().endswith(
+        ".parquet"
+    ):
+        return {
+            "statusCode": 200,
+            "skipped": True,
+            "reason": "Ignored non-Parquet or out-of-prefix S3 object",
+            "objectKey": object_key,
+        }
 
     # Example:
     # silver/yellow_tripdata/year=2016/month=01/part-00000.parquet
