@@ -18,7 +18,7 @@ A Big Data course project implementing an event-driven, serverless **Medallion d
 Processing multi-million-row NYC TLC Yellow Taxi trip datasets (`11,382,048` rows in a single-month Feb 2016 Silver sample; `47,248,456` rows in the multi-month Gold `fact_trips` table) on a single machine creates memory bottlenecks and brittle manual workflows.
 
 - **Serverless Cloud ETL (AWS Glue + PySpark)**: Distributed schema standardization, deduplication, and Star Schema modeling run on demand via AWS Glue PySpark jobs triggered by S3 uploads through AWS Lambda—eliminating idle cluster overhead.
-- **Medallion Lakehouse Layout**: Separates raw ingestion (`Bronze`), typed Parquet (`Silver`), and analytics-ready Star Schema tables (`Gold`: `fact_trips` + 4 dimensions partitioned by `year`/`month`).
+- **Medallion Data Lake Layout**: Separates raw ingestion (`Bronze`), typed Parquet (`Silver`), and analytics-ready Star Schema tables (`Gold`: `fact_trips` + 4 dimensions partitioned by `year`/`month`).
 - **Downstream ML & Fare Estimation**: Reuses the Gold Star Schema for offline regression training (`fare_amount`) and serves predictions alongside OSRM road routes through a Dockerized FastAPI + React interface.
 
 ---
