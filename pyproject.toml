@@ -30,7 +30,7 @@ dev = [
   "jsonschema>=4.23",
 ]
 etl = [
-  "pyspark==3.5.*",
+  "pyspark>=3.5,<4.4",
   "boto3",
   "moto[s3,glue]",
 ]
