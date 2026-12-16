@@ -1,0 +1,94 @@
+contract_id: bronze.yellow_tripdata
+version: "1.0.0"
+owner: data-engineering
+description: Raw NYC TLC Yellow Taxi CSV files stored immutably in S3 Bronze.
+
+storage:
+  format: csv
+  encoding: utf-8
+  header: true
+  delimiter: ","
+  s3_key_pattern: '^bronze/yellow_tripdata/year=(2015|2016)/month=(0[1-9]|1[0-2])/yellow_tripdata_\d{4}-\d{2}\.csv$'
+  target_files:
+    - bronze/yellow_tripdata/year=2015/month=01/yellow_tripdata_2015-01.csv
+    - bronze/yellow_tripdata/year=2016/month=01/yellow_tripdata_2016-01.csv
+    - bronze/yellow_tripdata/year=2016/month=02/yellow_tripdata_2016-02.csv
+    - bronze/yellow_tripdata/year=2016/month=03/yellow_tripdata_2016-03.csv
+
+columns:
+  - name: VendorID
+    raw_type: string
+    nullable: true
+    silver_column: vendor_id
+  - name: tpep_pickup_datetime
+    raw_type: string
+    nullable: true
+    silver_column: pickup_datetime
+  - name: tpep_dropoff_datetime
+    raw_type: string
+    nullable: true
+    silver_column: dropoff_datetime
+  - name: passenger_count
+    raw_type: string
+    nullable: true
+    silver_column: passenger_count
+  - name: trip_distance
+    raw_type: string
+    nullable: true
+    silver_column: trip_distance_miles
+  - name: pickup_longitude
+    raw_type: string
+    nullable: true
+    silver_column: pickup_longitude
+  - name: pickup_latitude
+    raw_type: string
+    nullable: true
+    silver_column: pickup_latitude
+  - name: RateCodeID
+    raw_type: string
+    nullable: true
+    silver_column: rate_code_id
+  - name: store_and_fwd_flag
+    raw_type: string
+    nullable: true
+    silver_column: store_and_fwd_flag
+  - name: dropoff_longitude
+    raw_type: string
+    nullable: true
+    silver_column: dropoff_longitude
+  - name: dropoff_latitude
+    raw_type: string
+    nullable: true
+    silver_column: dropoff_latitude
+  - name: payment_type
+    raw_type: string
+    nullable: true
+    silver_column: payment_type
+  - name: fare_amount
+    raw_type: string
+    nullable: true
+    silver_column: fare_amount
+  - name: extra
+    raw_type: string
+    nullable: true
+    silver_column: extra_amount
+  - name: mta_tax
+    raw_type: string
+    nullable: true
+    silver_column: mta_tax_amount
+  - name: tip_amount
+    raw_type: string
+    nullable: true
+    silver_column: tip_amount
+  - name: tolls_amount
+    raw_type: string
+    nullable: true
+    silver_column: tolls_amount
+  - name: improvement_surcharge
+    raw_type: string
+    nullable: true
+    silver_column: improvement_surcharge
+  - name: total_amount
+    raw_type: string
+    nullable: true
+    silver_column: total_amount

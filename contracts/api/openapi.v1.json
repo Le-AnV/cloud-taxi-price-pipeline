@@ -1,0 +1,213 @@
+{
+  "components": {
+    "schemas": {
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "PredictRequest": {
+        "description": "Prediction request payload.",
+        "properties": {
+          "dropoff_latitude": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Dropoff Latitude",
+            "type": "number"
+          },
+          "dropoff_longitude": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Dropoff Longitude",
+            "type": "number"
+          },
+          "pickup_latitude": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Pickup Latitude",
+            "type": "number"
+          },
+          "pickup_longitude": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Pickup Longitude",
+            "type": "number"
+          },
+          "rate_code_name": {
+            "minLength": 1,
+            "title": "Rate Code Name",
+            "type": "string"
+          },
+          "vendor_name": {
+            "minLength": 1,
+            "title": "Vendor Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pickup_latitude",
+          "pickup_longitude",
+          "dropoff_latitude",
+          "dropoff_longitude",
+          "vendor_name",
+          "rate_code_name"
+        ],
+        "title": "PredictRequest",
+        "type": "object"
+      },
+      "PredictResponse": {
+        "description": "Prediction response payload.",
+        "properties": {
+          "currency": {
+            "const": "USD",
+            "default": "USD",
+            "title": "Currency",
+            "type": "string"
+          },
+          "predicted_fare": {
+            "title": "Predicted Fare",
+            "type": "number"
+          },
+          "route_geometry": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Route Geometry",
+            "type": "array"
+          },
+          "trip_distance_miles": {
+            "title": "Trip Distance Miles",
+            "type": "number"
+          }
+        },
+        "required": [
+          "predicted_fare",
+          "trip_distance_miles",
+          "route_geometry"
+        ],
+        "title": "PredictResponse",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "NYC Taxi Fare Inference API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "description": "Simple health endpoint.",
+        "operationId": "healthcheck_api_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Healthcheck Api V1 Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Healthcheck"
+      }
+    },
+    "/api/v1/predict": {
+      "post": {
+        "description": "Run routing, feature engineering, and model inference.",
+        "operationId": "predict_api_v1_predict_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PredictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Predict"
+      }
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Le-AnV/cloud-taxi-price-pipeline/contracts/ml/model_manifest.schema.json",
+  "title": "ML Model Registry Manifest",
+  "description": "Metadata manifest stored alongside serialized fare prediction models in the S3 model registry (Phase 6).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "model_name",
+    "model_version",
+    "artifact_uri",
+    "feature_contract_version",
+    "iceberg_snapshot_id",
+    "trained_at",
+    "scikit_learn_version",
+    "metrics"
+  ],
+  "properties": {
+    "model_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model_version": {
+      "type": "string",
+      "pattern": "^v[0-9]+(\\.[0-9]+)*$"
+    },
+    "artifact_uri": {
+      "type": "string",
+      "pattern": "^s3://.+\\.(joblib|pkl)$"
+    },
+    "feature_contract_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "iceberg_snapshot_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "trained_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "scikit_learn_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mlflow_run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rmse", "mae", "r2"],
+      "properties": {
+        "rmse": {
+          "type": "number",
+          "minimum": 0.0
+        },
+        "mae": {
+          "type": "number",
+          "minimum": 0.0
+        },
+        "r2": {
+          "type": "number",
+          "maximum": 1.0
+        }
+      }
+    }
+  }
+}

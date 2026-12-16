@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Le-AnV/cloud-taxi-price-pipeline/contracts/events/s3_ingest_event.schema.json",
+  "title": "S3 Bronze Ingestion Event",
+  "description": "Transformed EventBridge S3 Object Created payload consumed by the taxi-etl Step Functions state machine.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["bucket", "key", "size", "etag", "event_time"],
+  "properties": {
+    "bucket": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 63
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^bronze/yellow_tripdata/year=(2015|2016)/month=(0[1-9]|1[0-2])/yellow_tripdata_\\d{4}-\\d{2}\\.csv$"
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "etag": {
+      "type": "string",
+      "minLength": 1
+    },
+    "event_time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "batch_id": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

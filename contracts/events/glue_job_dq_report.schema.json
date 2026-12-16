@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Le-AnV/cloud-taxi-price-pipeline/contracts/events/glue_job_dq_report.schema.json",
+  "title": "Glue Job Data Quality Report",
+  "description": "JSON summary emitted by the Bronze-to-Silver Glue job and evaluated by the Step Functions DataQualityGate Choice state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "batch_id",
+    "source_file",
+    "job_name",
+    "job_run_id",
+    "rows_in",
+    "rows_clean",
+    "rows_rejected",
+    "rejected_ratio",
+    "max_rejected_ratio",
+    "reject_reason_counts",
+    "passed",
+    "generated_at"
+  ],
+  "properties": {
+    "batch_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "job_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "job_run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rows_in": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "rows_clean": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "rows_rejected": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "rejected_ratio": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "max_rejected_ratio": {
+      "type": "number",
+      "exclusiveMinimum": 0.0,
+      "maximum": 1.0
+    },
+    "reject_reason_counts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "passed": {
+      "type": "boolean"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

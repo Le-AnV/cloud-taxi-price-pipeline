@@ -1,0 +1,59 @@
+# ML Problem Definition & Online Serving
+
+Consolidated English specification for the NYC Yellow Taxi fare prediction model and inference service (replacing the legacy drafts previously under `inference/docs/`).
+
+## 1. Problem Statement & Scope
+
+- **Task:** Supervised regression predicting `fare_amount` (USD) before a trip begins.
+- **Value:** Give riders an immediate fare estimate and route preview from pickup/dropoff coordinates, vendor, and rate code.
+- **In scope:** Offline model training from Gold trip records, feature engineering, FastAPI inference API, and interactive React + Leaflet map UI.
+- **Out of scope:** Ride booking, driver matching/tracking, payment processing, and real-time traffic-aware ETA.
+
+---
+
+## 2. Baseline Offline Modeling (`notebooks/machine-learning.ipynb`)
+
+The current baseline models were trained in `notebooks/machine-learning.ipynb` on a 5% sample (`1,886,177` rows) of the multi-month Gold dataset (`47,248,456` rows), using an 80/20 random split (`random_state=42`) and a `scikit-learn` `ColumnTransformer` (`StandardScaler` for linear models / `"passthrough"` for trees + `OneHotEncoder(handle_unknown="ignore")`).
+
+| Model | MSE | RMSE (USD) | MAE (USD) | R² |
+|---|---:|---:|---:|---:|
+| **Gradient Boosting** (`n_estimators=100`, primary) | 2.426626 | 1.557763 | 1.102521 | 0.808409 |
+| **Random Forest** (`n_estimators=100, max_depth=10, min_samples_leaf=2`, fallback) | 2.437806 | 1.561347 | 1.100569 | 0.807526 |
+| **Linear Regression** | 2.678847 | 1.636718 | 1.167031 | 0.788495 |
+
+---
+
+## 3. Online Inference Architecture (`inference/`)
+
+```mermaid
+flowchart LR
+    UI["React + Leaflet UI<br/>(NYC map & inputs)"] -->|POST /api/v1/predict| API["FastAPI Backend"]
+    API --> VAL["Pydantic Validation<br/>(PredictRequest)"]
+    VAL --> OSRM["OSRM Routing API<br/>(distance & GeoJSON route)"]
+    OSRM --> FE["FeatureEngineeringService<br/>(10 ordered features)"]
+    FE --> PRED["PredictionService<br/>(joblib scikit-learn pipeline)"]
+    PRED -->|PredictResponse JSON| UI
+```
+
+### Responsibilities
+- **Frontend (`inference/frontend/`):** Renders an OpenStreetMap/Leaflet map centered on NYC, restricts pickup/dropoff selection to NYC bounds, sends raw coordinates + `vendor_name` + `rate_code_name`, and displays the returned route and fare. Performs zero feature engineering.
+- **Backend (`inference/backend/`):**
+  - `GET /api/v1/health`: liveness check returning `{"status": "ok"}`.
+  - `POST /api/v1/predict`: validates `PredictRequest`, calls `RoutingService` (OSRM, 10s timeout), builds the 10 model features via `FeatureEngineeringService`, runs `PredictionService.predict()` (loading `MODEL_PATH` with fallback to `FALLBACK_MODEL_PATH`), and returns `PredictResponse` (`predicted_fare`, `trip_distance_miles`, `currency: "USD"`, `route_geometry`).
+
+### Authoritative Contracts
+- **Target v2 feature contract:** [contracts/ml/fare_features_v2.yaml](../../contracts/ml/fare_features_v2.yaml)
+- **Model manifest schema (Phase 6):** [contracts/ml/model_manifest.schema.json](../../contracts/ml/model_manifest.schema.json)
+- **FastAPI OpenAPI v1 snapshot (CI-enforced):** [contracts/api/openapi.v1.json](../../contracts/api/openapi.v1.json)
+
+---
+
+## 4. Known v1 Limitations (Scheduled for Phase 6)
+
+1. **Train/serve feature skew (`manhattan_dist` & `weekday`):**
+   - Legacy notebook training computed `manhattan_dist` in raw coordinate degrees and `weekday` as Spark `dayofweek` integers (`1–7`).
+   - The serving service computes `manhattan_dist` in miles (with an extra `cos(mid_lat)` factor on `53.0`) and `weekday` as English strings (`"Monday"`..`"Sunday"`).
+   - **Phase 6 fix:** Extract a shared `src/taxi_features` workspace package conforming to `fare_features_v2.yaml`, add train/serve parity tests, and retrain from `mart_ml_trip_features`.
+2. **Per-request model loading:** `inference/backend/api/routes.py` currently instantiates `PredictionService` inside the request handler. Phase 6 moves model loading to FastAPI `lifespan` startup from the S3 model registry and exposes `model_version` on `/api/v1/health`.
+3. **Random split vs. time-based split:** Phase 6 switches to a temporal split (train: `2015-01`, `2016-01`, `2016-02`; test: `2016-03`), tracks runs with MLflow, and records the Gold Iceberg `snapshot_id` in `manifest.json`.
+4. **Distance source mismatch:** Training uses metered `trip_distance_miles` while serving uses OSRM route distance; Phase 6 evaluates residual bias by trip segment.
