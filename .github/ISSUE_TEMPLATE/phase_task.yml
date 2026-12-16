@@ -1,0 +1,53 @@
+name: Phase Task
+description: Track a scoped task under a roadmap phase
+title: "[Phase X] "
+labels: ["chore"]
+body:
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      options:
+        - "Phase 1: Foundation"
+        - "Phase 2: Bronze -> Silver (Iceberg)"
+        - "Phase 3: Silver -> Gold (Star Schema v2)"
+        - "Phase 4: Step Functions Orchestration"
+        - "Phase 5: Athena, Marts & Power BI"
+        - "Phase 6: ML & Inference"
+        - "Phase 7: Extensions"
+    validations:
+      required: true
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One or two sentences describing the outcome of this task.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Concrete checklist of deliverables.
+      value: |
+        - [ ]
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: Objective checks that prove this task is done.
+      value: |
+        -
+    validations:
+      required: true
+
+  - type: input
+    id: links
+    attributes:
+      label: Related Plan / Contract / Epic
+      placeholder: "e.g. #2, chore/plans/phase-1-foundation-uv-ci-terraform.md"

@@ -1,0 +1,33 @@
+name: Bug Report
+description: Report a bug in ETL, infrastructure, ML, or inference
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - "inference (FastAPI / React)"
+        - "etl (PySpark / Glue)"
+        - "infra (Terraform / AWS)"
+        - "ml (Training / Features)"
+        - "ci / tooling"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the actual behavior vs expected behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Commands, inputs, or logs to reproduce the issue.
+    validations:
+      required: true
