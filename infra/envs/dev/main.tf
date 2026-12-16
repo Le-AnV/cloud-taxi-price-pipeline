@@ -1,0 +1,31 @@
+module "data_lake" {
+  source = "../../modules/data_lake"
+
+  environment    = var.environment
+  aws_account_id = var.aws_account_id
+}
+
+module "glue_catalog" {
+  source = "../../modules/glue_catalog"
+
+  data_lake_bucket_name = module.data_lake.bucket_name
+}
+
+module "iam_glue" {
+  source = "../../modules/iam_glue"
+
+  environment          = var.environment
+  aws_account_id       = var.aws_account_id
+  aws_region           = var.aws_region
+  data_lake_bucket_arn = module.data_lake.bucket_arn
+  silver_database_name = module.glue_catalog.silver_database_name
+  gold_database_name   = module.glue_catalog.gold_database_name
+}
+
+module "budget" {
+  source = "../../modules/budget"
+
+  environment       = var.environment
+  monthly_limit_usd = var.monthly_limit_usd
+  budget_email      = var.budget_email
+}

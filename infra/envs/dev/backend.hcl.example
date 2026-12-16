@@ -1,0 +1,2 @@
+bucket = "taxi-tfstate-<account_id>-us-east-1"
+region = "us-east-1"
