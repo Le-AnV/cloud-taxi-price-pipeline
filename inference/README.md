@@ -1,70 +1,58 @@
-# NYC Taxi Fare Inference
+# NYC Taxi Fare Inference (`taxi-inference`)
 
-This folder contains a complete end-to-end inference application for NYC taxi fare prediction.
+End-to-end FastAPI + React/Leaflet inference application for NYC yellow taxi fare prediction, packaged as a member of the root `uv` workspace.
+
+See [docs/ml/problem-and-serving.md](../docs/ml/problem-and-serving.md) for the ML problem statement, request flow, and Phase 6 roadmap, and [contracts/api/openapi.v1.json](../contracts/api/openapi.v1.json) for the CI-enforced OpenAPI schema.
 
 ## Structure
 
-- `backend/`: FastAPI inference API
-- `frontend/`: React + Leaflet UI
-- `models/`: persisted trained model artifacts
-- `docs/`: project documentation
+- `backend/`: FastAPI inference API (`GET /api/v1/health`, `POST /api/v1/predict`)
+- `frontend/`: React + TypeScript + Leaflet UI
+- `models/`: local persisted model artifacts (`.pkl` git-ignored; Phase 6 moves to S3 model registry)
+- `tests/`: fast offline unit tests (`pytest` + `respx`)
+- `pyproject.toml`: `taxi-inference` workspace member definition
+- `Dockerfile`: multi-stage container build (repo-root context)
 
-## Backend
+## Run Locally
 
-Run the API with:
-
-```bash
-uvicorn backend.app:app --reload --port 8000
-```
-
-## Frontend
-
-Install dependencies and run the dev server:
+From the **repository root** (`cloud-taxi-price-pipeline/`):
 
 ```bash
-cd frontend
-npm install
-npm run dev
+# Install workspace dependencies (Python 3.11)
+uv sync
+
+# Start the FastAPI backend
+uv run --package taxi-inference uvicorn backend.app:app --reload --app-dir inference
+
+# Run backend unit tests
+uv run pytest inference/tests
 ```
 
-Open the UI at `http://localhost:3000`.
-
-## Run The Full Website Locally
-
-Use two terminals:
-
-```bash
-cd inference
-uvicorn backend.app:app --reload --port 8000
-```
+In a second terminal, start the React frontend:
 
 ```bash
 cd inference/frontend
-npm install
+npm ci
+npm run typecheck
 npm run dev
 ```
 
-The frontend talks to the backend at `http://localhost:8000/api/v1` by default.
+The frontend connects to `http://localhost:8000/api/v1` by default (configurable via `VITE_BACKEND_BASE_URL`).
 
 ## Docker
 
-Build the full app image from `inference/`:
+Build from the **repository root** (required so `pyproject.toml` and `uv.lock` are in the build context):
 
 ```bash
-docker build -t nyc-taxi-inference .
-```
-
-Run it:
-
-```bash
+docker build -f inference/Dockerfile -t nyc-taxi-inference .
 docker run --rm -p 8000:8000 nyc-taxi-inference
 ```
 
-Open `http://localhost:8000` in the browser. The React UI is served from the same container and the API is available under `http://localhost:8000/api/v1`.
+Open `http://localhost:8000` in the browser. The built React UI is served from the same container and the API is available under `http://localhost:8000/api/v1`.
 
 ## Notes
 
-- Frontend only sends raw coordinates and categorical inputs.
-- Backend performs OSRM routing, feature engineering, and inference.
-- The backend loads `models/gradient_boosting_model_v3.pkl` first and falls back to `models/random_forest_model_v3.pkl` if needed.
-- The UI shows fare and route readiness, while the backend keeps the model-only feature contract.
+- The frontend only sends raw coordinates, `vendor_name`, and `rate_code_name`.
+- The backend performs OSRM routing, feature engineering, and scikit-learn pipeline inference.
+- `PredictionService` loads `models/gradient_boosting_model_v3.pkl` first and falls back to `models/random_forest_model_v3.pkl`.
+- After changing any FastAPI route or Pydantic schema, regenerate the OpenAPI contract with `uv run python scripts/export_openapi.py`.
