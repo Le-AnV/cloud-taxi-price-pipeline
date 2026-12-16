@@ -1,0 +1,206 @@
+contract_id: gold.star_schema
+version: "2.0.0"
+owner: data-engineering
+table_format: iceberg
+database: taxi_gold
+unknown_member_key: -1
+description: Gold Star Schema v2 on Apache Iceberg with role-playing dates/locations and static seed dimensions.
+
+fact_trips:
+  grain: "1 row = 1 deduplicated valid taxi trip"
+  partition_by:
+    - months(pickup_datetime)
+  primary_key:
+    - trip_id
+  trip_id_hash:
+    algorithm: sha256
+    inputs:
+      - vendor_id
+      - pickup_datetime
+      - dropoff_datetime
+      - pickup_latitude
+      - pickup_longitude
+      - dropoff_latitude
+      - dropoff_longitude
+      - passenger_count
+      - total_amount
+  prohibited_columns:
+    - fare_per_mile
+    - tip_percentage
+    - is_rush_hour
+    - pickup_hour
+    - year
+    - month
+  columns:
+    - name: trip_id
+      type: string
+      nullable: false
+    - name: pickup_date_key
+      type: int
+      nullable: false
+    - name: dropoff_date_key
+      type: int
+      nullable: false
+    - name: pickup_time_key
+      type: int
+      nullable: false
+    - name: pickup_location_key
+      type: bigint
+      nullable: false
+    - name: dropoff_location_key
+      type: bigint
+      nullable: false
+    - name: vendor_key
+      type: int
+      nullable: false
+    - name: payment_type_key
+      type: int
+      nullable: false
+    - name: rate_code_key
+      type: int
+      nullable: false
+    - name: store_and_fwd_flag
+      type: string
+      nullable: true
+    - name: pickup_datetime
+      type: timestamp
+      nullable: false
+    - name: dropoff_datetime
+      type: timestamp
+      nullable: false
+    - name: passenger_count
+      type: int
+      nullable: false
+    - name: trip_distance_miles
+      type: double
+      nullable: false
+    - name: duration_minutes
+      type: double
+      nullable: false
+    - name: fare_amount
+      type: double
+      nullable: false
+    - name: extra_amount
+      type: double
+      nullable: true
+    - name: mta_tax_amount
+      type: double
+      nullable: true
+    - name: tip_amount
+      type: double
+      nullable: true
+    - name: tolls_amount
+      type: double
+      nullable: true
+    - name: improvement_surcharge
+      type: double
+      nullable: true
+    - name: total_amount
+      type: double
+      nullable: false
+    - name: pickup_latitude
+      type: double
+      nullable: false
+    - name: pickup_longitude
+      type: double
+      nullable: false
+    - name: dropoff_latitude
+      type: double
+      nullable: false
+    - name: dropoff_longitude
+      type: double
+      nullable: false
+    - name: batch_id
+      type: string
+      nullable: false
+    - name: source_file
+      type: string
+      nullable: false
+    - name: ingested_at
+      type: timestamp
+      nullable: false
+  foreign_keys:
+    - column: pickup_date_key
+      references_table: dim_date
+      references_column: date_key
+    - column: dropoff_date_key
+      references_table: dim_date
+      references_column: date_key
+    - column: pickup_time_key
+      references_table: dim_time
+      references_column: time_key
+    - column: pickup_location_key
+      references_table: dim_location
+      references_column: location_key
+    - column: dropoff_location_key
+      references_table: dim_location
+      references_column: location_key
+    - column: vendor_key
+      references_table: dim_vendor
+      references_column: vendor_key
+    - column: payment_type_key
+      references_table: dim_payment_type
+      references_column: payment_type_key
+    - column: rate_code_key
+      references_table: dim_rate_code
+      references_column: rate_code_key
+
+dimensions:
+  dim_date:
+    primary_key: date_key
+    columns:
+      - { name: date_key, type: int, nullable: false }
+      - { name: full_date, type: date, nullable: true }
+      - { name: year, type: int, nullable: true }
+      - { name: quarter, type: int, nullable: true }
+      - { name: month, type: int, nullable: true }
+      - { name: month_name, type: string, nullable: false }
+      - { name: day, type: int, nullable: true }
+      - { name: day_of_week, type: int, nullable: true }
+      - { name: day_name, type: string, nullable: false }
+      - { name: is_weekend, type: boolean, nullable: false }
+      - { name: is_us_holiday, type: boolean, nullable: false }
+
+  dim_time:
+    primary_key: time_key
+    expected_rows: 1441 # 1,440 minutes of day + -1 unknown member
+    columns:
+      - { name: time_key, type: int, nullable: false }
+      - { name: hour_24, type: int, nullable: true }
+      - { name: minute_of_hour, type: int, nullable: true }
+      - { name: time_of_day_bucket, type: string, nullable: false }
+      - { name: is_rush_hour_window, type: boolean, nullable: false }
+
+  dim_location:
+    primary_key: location_key
+    grid_resolution_meters: 500
+    columns:
+      - { name: location_key, type: bigint, nullable: false }
+      - { name: grid_lat, type: double, nullable: true }
+      - { name: grid_lon, type: double, nullable: true }
+      - { name: zone_name, type: string, nullable: true }
+      - { name: borough, type: string, nullable: true }
+
+  dim_vendor:
+    primary_key: vendor_key
+    seed_source: seeds/dim_vendor.csv
+    unknown_member: { vendor_key: -1, vendor_name: Unknown }
+    columns:
+      - { name: vendor_key, type: int, nullable: false }
+      - { name: vendor_name, type: string, nullable: false }
+
+  dim_payment_type:
+    primary_key: payment_type_key
+    seed_source: seeds/dim_payment_type.csv
+    unknown_member: { payment_type_key: -1, payment_name: Unknown }
+    columns:
+      - { name: payment_type_key, type: int, nullable: false }
+      - { name: payment_name, type: string, nullable: false }
+
+  dim_rate_code:
+    primary_key: rate_code_key
+    seed_source: seeds/dim_rate_code.csv
+    unknown_member: { rate_code_key: -1, rate_code_name: Unknown }
+    columns:
+      - { name: rate_code_key, type: int, nullable: false }
+      - { name: rate_code_name, type: string, nullable: false }

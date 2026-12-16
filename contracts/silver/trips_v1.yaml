@@ -1,0 +1,135 @@
+contract_id: silver.trips
+version: "1.0.0"
+owner: data-engineering
+table_format: iceberg
+database: taxi_silver
+description: Cleaned, typed, deduplicated Silver trips and quarantined rejected rows.
+
+tables:
+  trips_clean:
+    partition_by:
+      - months(pickup_datetime)
+    business_dedupe_key:
+      - vendor_id
+      - pickup_datetime
+      - dropoff_datetime
+      - pickup_longitude
+      - pickup_latitude
+      - dropoff_longitude
+      - dropoff_latitude
+      - passenger_count
+      - fare_amount
+    columns:
+      - name: vendor_id
+        type: int
+        nullable: false
+      - name: pickup_datetime
+        type: timestamp
+        nullable: false
+      - name: dropoff_datetime
+        type: timestamp
+        nullable: false
+      - name: passenger_count
+        type: int
+        nullable: false
+      - name: trip_distance_miles
+        type: double
+        nullable: false
+      - name: rate_code_id
+        type: int
+        nullable: true
+      - name: store_and_fwd_flag
+        type: string
+        nullable: true
+      - name: pickup_longitude
+        type: double
+        nullable: false
+      - name: pickup_latitude
+        type: double
+        nullable: false
+      - name: dropoff_longitude
+        type: double
+        nullable: false
+      - name: dropoff_latitude
+        type: double
+        nullable: false
+      - name: payment_type
+        type: int
+        nullable: true
+      - name: fare_amount
+        type: double
+        nullable: false
+      - name: extra_amount
+        type: double
+        nullable: true
+      - name: mta_tax_amount
+        type: double
+        nullable: true
+      - name: tip_amount
+        type: double
+        nullable: true
+      - name: tolls_amount
+        type: double
+        nullable: true
+      - name: improvement_surcharge
+        type: double
+        nullable: true
+      - name: total_amount
+        type: double
+        nullable: false
+      - name: batch_id
+        type: string
+        nullable: false
+        lineage: true
+      - name: source_file
+        type: string
+        nullable: false
+        lineage: true
+      - name: ingested_at
+        type: timestamp
+        nullable: false
+        lineage: true
+
+  trips_rejected:
+    partition_by:
+      - days(ingested_at)
+    additional_columns:
+      - name: reject_reason
+        type: string
+        nullable: false
+
+validity_rules:
+  nyc_bounding_box:
+    latitude:
+      min: 40.5
+      max: 41.0
+    longitude:
+      min: -74.5
+      max: -72.5
+  passenger_count:
+    min: 1
+    max: 6
+  fare_amount:
+    min_exclusive: 0.0
+    max: 500.0
+  trip_distance_miles:
+    min_exclusive: 0.0
+    max: 200.0
+  duration_minutes:
+    min_exclusive: 0.0
+    max: 360.0
+  dropoff_after_pickup: true
+
+reject_reasons:
+  - MISSING_REQUIRED_FIELD
+  - INVALID_TIMESTAMP_ORDER
+  - OUT_OF_NYC_BOUNDS
+  - INVALID_PASSENGER_COUNT
+  - INVALID_FARE_AMOUNT
+  - INVALID_TRIP_DISTANCE
+  - INVALID_DURATION
+  - DUPLICATE_TRIP
+
+data_quality:
+  conservation_rule: "rows_in == rows_clean + rows_rejected"
+  max_rejected_ratio: 0.05

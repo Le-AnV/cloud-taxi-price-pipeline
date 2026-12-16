@@ -1,0 +1,76 @@
+contract_id: ml.fare_features
+version: "2.0.0"
+owner: ml-engineering
+description: Target v2 ordered feature vector shared by offline training (Phase 6) and FastAPI online inference.
+
+target:
+  name: fare_amount
+  dtype: float64
+  unit: USD
+  nullable: false
+
+features:
+  - name: trip_distance_miles
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+    description: Road or metered trip distance in statute miles.
+  - name: pickup_latitude
+    role: numeric
+    dtype: float64
+    unit: degrees
+    nullable: false
+  - name: pickup_longitude
+    role: numeric
+    dtype: float64
+    unit: degrees
+    nullable: false
+  - name: dropoff_latitude
+    role: numeric
+    dtype: float64
+    unit: degrees
+    nullable: false
+  - name: dropoff_longitude
+    role: numeric
+    dtype: float64
+    unit: degrees
+    nullable: false
+  - name: manhattan_dist
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+    description: L1 Manhattan distance between pickup and dropoff in statute miles.
+  - name: haversine_dist
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+    description: Great-circle Haversine distance between pickup and dropoff in statute miles.
+  - name: vendor_name
+    role: categorical
+    dtype: string
+    nullable: false
+  - name: rate_code_name
+    role: categorical
+    dtype: string
+    nullable: false
+  - name: weekday
+    role: categorical
+    dtype: string
+    nullable: false
+    allowed_values:
+      - Monday
+      - Tuesday
+      - Wednesday
+      - Thursday
+      - Friday
+      - Saturday
+      - Sunday
+
+known_v1_skew:
+  status: scheduled_for_phase_6
+  notes:
+    - Legacy notebook computed manhattan_dist in raw degrees; v2 standardizes on miles.
+    - Legacy notebook encoded weekday as integer 1..7 from dim_date; v2 standardizes on English weekday names Monday..Sunday.
