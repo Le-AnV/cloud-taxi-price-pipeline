@@ -1,0 +1,21 @@
+variable "aws_account_id" {
+  description = "AWS account ID allowed for bootstrap state provisioning."
+  type        = string
+
+  validation {
+    condition     = can(regex("^\\d{12}$", var.aws_account_id))
+    error_message = "aws_account_id must be a 12-digit AWS account ID."
+  }
+}
+
+variable "aws_region" {
+  description = "AWS region for the Terraform remote state bucket."
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "project" {
+  description = "Project tag value."
+  type        = string
+  default     = "cloud-taxi-price-pipeline"
+}
