@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uvicorn
-
 from backend.config import get_settings
 
 if __name__ == "__main__":

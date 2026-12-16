@@ -2,32 +2,34 @@ FROM node:20-slim AS frontend-builder
 
 WORKDIR /frontend
 
-COPY frontend/package.json frontend/package-lock.json* ./
-RUN npm install
+COPY inference/frontend/package.json inference/frontend/package-lock.json ./
+RUN npm ci
 
-COPY frontend ./
+COPY inference/frontend ./
 ENV VITE_BACKEND_BASE_URL=/api/v1
 RUN npm run build
 
-FROM python:3.10-slim
+FROM python:3.11-slim
+
+COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /uvx /bin/
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
 
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential \
-    && rm -rf /var/lib/apt/lists/*
+COPY pyproject.toml uv.lock ./
+COPY inference/pyproject.toml ./inference/pyproject.toml
+RUN uv sync --locked --no-dev --no-install-workspace --package taxi-inference
 
-COPY requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
-
-COPY backend ./backend
-COPY models ./models
+COPY inference/backend ./backend
+COPY inference/models ./models
 COPY --from=frontend-builder /frontend/dist ./backend/frontend_dist
-COPY README.md ./README.md
+COPY inference/README.md ./README.md
+
+ENV PATH="/app/.venv/bin:$PATH"
 
 EXPOSE 8000
 

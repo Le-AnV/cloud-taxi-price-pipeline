@@ -1,10 +1,10 @@
-from pyspark.sql import SparkSession
-import pyspark.sql.functions as F
-from pyspark.sql.types import IntegerType, DoubleType, TimestampType
-
-import os
 import sys
+from pathlib import Path
+
+import pyspark.sql.functions as F
 from awsglue.utils import getResolvedOptions  # type: ignore
+from pyspark.sql import SparkSession
+from pyspark.sql.types import DoubleType, IntegerType, TimestampType
 
 
 def get_job_args():
@@ -25,7 +25,7 @@ def create_spark_session():
 def read_input_data(spark, input_path):
     """Read Bronze input data based on the file extension."""
 
-    input_file = os.path.basename(input_path).lower()
+    input_file = Path(input_path).name.lower()
 
     if input_file.endswith(".parquet"):
         return spark.read.parquet(path=input_path)

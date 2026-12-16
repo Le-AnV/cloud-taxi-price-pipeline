@@ -8,7 +8,6 @@ from typing import Any
 
 import joblib
 import pandas as pd
-
 from backend.config import Settings
 from backend.services.feature_engineering_service import EngineeredFeatures
 
