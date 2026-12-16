@@ -324,6 +324,6 @@ Evaluated on the 20% test split of `1,886,177` sampled records (from `47,248,456
 
 ## Author
 
-**An Le**  
+**An Le**
 [![GitHub](https://img.shields.io/badge/GitHub-@Le--AnV-181717?style=flat-square&logo=github)](https://github.com/Le-AnV)
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-An%20Le-0A66C2?style=flat-square&logo=linkedin)](https://www.linkedin.com/in/an-le-van-87b267371/)

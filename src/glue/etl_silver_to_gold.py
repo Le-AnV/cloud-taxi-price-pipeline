@@ -1,12 +1,13 @@
 import os
 import sys
-from typing import List, Tuple
+from pathlib import Path
 from urllib.parse import urlparse
 
 import boto3
 from botocore.exceptions import ClientError
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
+
 try:
     from pyspark.errors.exceptions.base import AnalysisException
 except ImportError:  # PySpark < 3.4 (e.g., AWS Glue 4.0 / Spark 3.3)
@@ -38,7 +39,7 @@ def get_job_args():
 spark = SparkSession.builder.appName("silver_to_gold_etl").getOrCreate()
 
 
-def split_s3_path(path: str) -> Tuple[str, str]:
+def split_s3_path(path: str) -> tuple[str, str]:
     """Split an S3 URI into bucket and key prefix."""
 
     parsed = urlparse(path)
@@ -53,7 +54,7 @@ def path_exists(path: str) -> bool:
     """Return True when the target path has at least one object."""
 
     if not path.startswith("s3://"):
-        return os.path.exists(path)
+        return Path(path).exists()
 
     bucket_name, prefix = split_s3_path(path)
     s3_client = boto3.client("s3")
@@ -91,7 +92,7 @@ def update_dimension(
     new_dim_df: DataFrame,
     bucket_name: str,
     prefix: str,
-    business_key_columns: List[str],
+    business_key_columns: list[str],
 ) -> None:
     """Write or merge a dimension table to the gold location.
 

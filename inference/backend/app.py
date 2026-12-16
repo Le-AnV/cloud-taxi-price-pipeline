@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse, JSONResponse, Response
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-
 from backend.api.routes import router
 from backend.config import get_settings
 from backend.utils.logging import configure_logging
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -45,6 +44,9 @@ async def root() -> Response:
     return JSONResponse(
         status_code=200,
         content={
-            "message": "Frontend not built into this image. Build the React app and copy dist/ into backend/frontend_dist.",
+            "message": (
+                "Frontend not built into this image. "
+                "Build the React app and copy dist/ into backend/frontend_dist."
+            ),
         },
     )

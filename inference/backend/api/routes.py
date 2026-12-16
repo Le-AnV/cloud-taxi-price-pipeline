@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Annotated
 
 from backend.config import Settings, get_settings
 from backend.schemas.predict import PredictRequest, PredictResponse
 from backend.services.feature_engineering_service import FeatureEngineeringService
 from backend.services.prediction_service import PredictionService
 from backend.services.routing_service import RoutingService
+from fastapi import APIRouter, Depends, HTTPException, status
 
 router = APIRouter()
 
@@ -22,7 +23,8 @@ async def healthcheck() -> dict[str, str]:
 
 @router.post("/predict", response_model=PredictResponse)
 async def predict(
-    payload: PredictRequest, settings: Settings = Depends(get_settings)
+    payload: PredictRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> PredictResponse:
     """Run routing, feature engineering, and model inference."""
 
@@ -47,7 +49,7 @@ async def predict(
             route_result,
         )
         predicted_fare = prediction_service.predict(features)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
         ) from exc
