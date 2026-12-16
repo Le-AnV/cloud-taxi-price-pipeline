@@ -45,6 +45,7 @@ columns:
     nullable: true
     silver_column: pickup_latitude
   - name: RateCodeID
+    aliases: [RatecodeID]
     raw_type: string
     nullable: true
     silver_column: rate_code_id
