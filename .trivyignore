@@ -1,0 +1,5 @@
+# Intentional cost-discipline exclusions for Phase 1 free-tier dev setup (ADR 0002):
+# - AVD-AWS-0132: Use SSE-S3 (AES256) with bucket key instead of KMS CMK ($1/month + API charges) for ~4 Bronze CSVs.
+AVD-AWS-0132
+# - AVD-AWS-0089: Omit S3 server access logging bucket in dev to avoid extra storage/logging bucket sprawl.
+AVD-AWS-0089
