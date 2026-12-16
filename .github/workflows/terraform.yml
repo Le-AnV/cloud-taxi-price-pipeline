@@ -57,7 +57,7 @@ jobs:
       - name: Init TFLint
         run: tflint --init
       - name: Run TFLint
-        run: tflint --recursive --chdir=infra
+        run: tflint --recursive --chdir=infra --config="${{ github.workspace }}/.tflint.hcl"
 
   security:
     name: Trivy Config Scan
