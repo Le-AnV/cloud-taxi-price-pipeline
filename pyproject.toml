@@ -48,6 +48,7 @@ ml = [
 [tool.ruff]
 line-length = 88
 target-version = "py311"
+src = ["src", "."]
 extend-exclude = ["notebooks", "inference/frontend", "infra/**/.terraform"]
 
 [tool.ruff.lint]
@@ -61,7 +62,7 @@ quote-style = "double"
 
 [tool.pytest.ini_options]
 testpaths = ["inference/tests", "tests"]
-pythonpath = ["inference", "."]
+pythonpath = ["inference", "src", "."]
 addopts = "-ra --strict-markers --strict-config"
 markers = [
   "contract: schema, OpenAPI, and data/event contract checks",
