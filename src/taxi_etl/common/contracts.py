@@ -1,0 +1,189 @@
+"""Contract loaders and metadata models for Bronze and Silver specifications."""
+
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+DEFAULT_CONTRACTS_DIR = Path(__file__).resolve().parents[3] / "contracts"
+
+
+def resolve_contracts_dir(contracts_dir: Path | None = None) -> Path:
+    """Resolve the contracts directory from argument, env var, or repo default."""
+    if contracts_dir is not None:
+        return Path(contracts_dir)
+    env_dir = os.environ.get("TAXI_ETL_CONTRACTS_DIR")
+    if env_dir:
+        return Path(env_dir)
+    return DEFAULT_CONTRACTS_DIR
+
+
+@dataclass(frozen=True)
+class BronzeColumnSpec:
+    """Column specification from the Bronze CSV contract."""
+
+    name: str
+    raw_type: str
+    nullable: bool
+    silver_column: str
+    aliases: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class BronzeContract:
+    """Parsed Bronze CSV data contract."""
+
+    contract_id: str
+    version: str
+    fmt: str
+    encoding: str
+    header: bool
+    delimiter: str
+    s3_key_pattern: str
+    columns: tuple[BronzeColumnSpec, ...]
+
+    def validate_s3_key(self, path_or_key: str) -> bool:
+        """Return True if an S3 key or s3:// URI matches the Bronze key regex."""
+        if path_or_key.startswith("s3://"):
+            parts = path_or_key.split("/", 3)
+            key = parts[3] if len(parts) == 4 else ""
+        else:
+            key = path_or_key.lstrip("/")
+        return re.match(self.s3_key_pattern, key) is not None
+
+    def alias_to_canonical(self) -> dict[str, str]:
+        """Map known header aliases (e.g. RatecodeID) to canonical Bronze names."""
+        mapping: dict[str, str] = {}
+        for col in self.columns:
+            for alias in col.aliases:
+                mapping[alias] = col.name
+        return mapping
+
+    def raw_to_silver_mapping(self) -> dict[str, str]:
+        """Map canonical Bronze column names to standardized Silver column names."""
+        return {col.name: col.silver_column for col in self.columns}
+
+
+@dataclass(frozen=True)
+class SilverColumnSpec:
+    """Column specification from the Silver Iceberg contract."""
+
+    name: str
+    data_type: str
+    nullable: bool
+    lineage: bool = False
+
+
+@dataclass(frozen=True)
+class SilverContract:
+    """Parsed Silver Iceberg data contract."""
+
+    contract_id: str
+    version: str
+    table_format: str
+    database: str
+    clean_columns: tuple[SilverColumnSpec, ...]
+    rejected_additional_columns: tuple[SilverColumnSpec, ...]
+    business_dedupe_key: tuple[str, ...]
+    validity_rules: dict[str, Any]
+    reject_reasons: tuple[str, ...]
+    max_rejected_ratio: float
+
+    def lineage_columns(self) -> tuple[SilverColumnSpec, ...]:
+        """Return columns marked as lineage metadata."""
+        return tuple(col for col in self.clean_columns if col.lineage)
+
+    def required_columns(self) -> tuple[str, ...]:
+        """Return non-nullable column names for trips_clean."""
+        return tuple(col.name for col in self.clean_columns if not col.nullable)
+
+    def column_types(self) -> dict[str, str]:
+        """Map Silver column names to contract type strings."""
+        return {col.name: col.data_type for col in self.clean_columns}
+
+
+def _load_yaml(path: Path) -> dict[str, Any]:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def load_bronze_contract(
+    path: Path | None = None,
+    contracts_dir: Path | None = None,
+) -> BronzeContract:
+    """Load the Bronze Yellow Taxi CSV contract."""
+    contract_path = (
+        Path(path)
+        if path is not None
+        else resolve_contracts_dir(contracts_dir) / "bronze" / "yellow_tripdata_v1.yaml"
+    )
+    raw = _load_yaml(contract_path)
+    storage = raw["storage"]
+    columns = tuple(
+        BronzeColumnSpec(
+            name=col["name"],
+            raw_type=col["raw_type"],
+            nullable=bool(col.get("nullable", True)),
+            silver_column=col["silver_column"],
+            aliases=tuple(col.get("aliases", ())),
+        )
+        for col in raw["columns"]
+    )
+    return BronzeContract(
+        contract_id=raw["contract_id"],
+        version=str(raw["version"]),
+        fmt=storage["format"],
+        encoding=storage["encoding"],
+        header=bool(storage["header"]),
+        delimiter=storage["delimiter"],
+        s3_key_pattern=storage["s3_key_pattern"],
+        columns=columns,
+    )
+
+
+def load_silver_contract(
+    path: Path | None = None,
+    contracts_dir: Path | None = None,
+) -> SilverContract:
+    """Load the Silver Iceberg trips contract."""
+    contract_path = (
+        Path(path)
+        if path is not None
+        else resolve_contracts_dir(contracts_dir) / "silver" / "trips_v1.yaml"
+    )
+    raw = _load_yaml(contract_path)
+    tables = raw["tables"]
+    clean_columns = tuple(
+        SilverColumnSpec(
+            name=col["name"],
+            data_type=col["type"],
+            nullable=bool(col.get("nullable", True)),
+            lineage=bool(col.get("lineage", False)),
+        )
+        for col in tables["trips_clean"]["columns"]
+    )
+    rejected_additional = tuple(
+        SilverColumnSpec(
+            name=col["name"],
+            data_type=col["type"],
+            nullable=bool(col.get("nullable", True)),
+            lineage=bool(col.get("lineage", False)),
+        )
+        for col in tables["trips_rejected"]["additional_columns"]
+    )
+    return SilverContract(
+        contract_id=raw["contract_id"],
+        version=str(raw["version"]),
+        table_format=raw["table_format"],
+        database=raw["database"],
+        clean_columns=clean_columns,
+        rejected_additional_columns=rejected_additional,
+        business_dedupe_key=tuple(tables["trips_clean"]["business_dedupe_key"]),
+        validity_rules=dict(raw["validity_rules"]),
+        reject_reasons=tuple(raw["reject_reasons"]),
+        max_rejected_ratio=float(raw["data_quality"]["max_rejected_ratio"]),
+    )
