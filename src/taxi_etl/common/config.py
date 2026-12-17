@@ -21,6 +21,7 @@ class BronzeToSilverConfig:
     """Runtime configuration for the Bronze-to-Silver ETL job."""
 
     input_path: str
+    catalog_name: str = "glue_catalog"
     silver_database: str = "taxi_silver"
     clean_table: str = "trips_clean"
     rejected_table: str = "trips_rejected"
@@ -32,6 +33,7 @@ class BronzeToSilverConfig:
     def __post_init__(self) -> None:
         required_fields = (
             ("input_path", self.input_path),
+            ("catalog_name", self.catalog_name),
             ("silver_database", self.silver_database),
             ("clean_table", self.clean_table),
             ("rejected_table", self.rejected_table),
@@ -59,6 +61,13 @@ def parse_bronze_to_silver_args(
         dest="input_path",
         required=True,
         help="Input Bronze CSV path (S3 URI or local path).",
+    )
+    parser.add_argument(
+        "--CATALOG_NAME",
+        "--catalog-name",
+        dest="catalog_name",
+        default="glue_catalog",
+        help="Iceberg Spark catalog name (default: glue_catalog).",
     )
     parser.add_argument(
         "--SILVER_DATABASE",
@@ -128,6 +137,7 @@ def parse_bronze_to_silver_args(
 
     return BronzeToSilverConfig(
         input_path=namespace.input_path.strip(),
+        catalog_name=namespace.catalog_name.strip(),
         silver_database=namespace.silver_database.strip(),
         clean_table=namespace.clean_table.strip(),
         rejected_table=namespace.rejected_table.strip(),

@@ -93,6 +93,8 @@ class SilverContract:
     validity_rules: dict[str, Any]
     reject_reasons: tuple[str, ...]
     max_rejected_ratio: float
+    clean_partition_by: tuple[str, ...] = ("months(pickup_datetime)",)
+    rejected_partition_by: tuple[str, ...] = ("days(ingested_at)",)
 
     def lineage_columns(self) -> tuple[SilverColumnSpec, ...]:
         """Return columns marked as lineage metadata."""
@@ -186,4 +188,6 @@ def load_silver_contract(
         validity_rules=dict(raw["validity_rules"]),
         reject_reasons=tuple(raw["reject_reasons"]),
         max_rejected_ratio=float(raw["data_quality"]["max_rejected_ratio"]),
+        clean_partition_by=tuple(tables["trips_clean"]["partition_by"]),
+        rejected_partition_by=tuple(tables["trips_rejected"]["partition_by"]),
     )

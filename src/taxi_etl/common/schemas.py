@@ -103,17 +103,28 @@ def build_silver_clean_schema(contract: SilverContract | None = None) -> StructT
 def build_silver_rejected_schema(
     contract: SilverContract | None = None,
 ) -> StructType:
-    """Build the explicit PySpark StructType for taxi_silver.trips_rejected."""
+    """Build the explicit PySpark StructType for taxi_silver.trips_rejected.
+
+    Non-lineage trip columns are always nullable so MISSING_REQUIRED_FIELD rows
+    can be quarantined without violating table nullability constraints.
+    """
     from pyspark.sql.types import StructField, StructType
 
     silver = contract or load_silver_contract()
-    return StructType(
-        [
-            StructField(
-                name=col.name,
-                dataType=_spark_type_for(col.data_type),
-                nullable=col.nullable,
-            )
-            for col in (*silver.clean_columns, *silver.rejected_additional_columns)
-        ]
+    fields = [
+        StructField(
+            name=col.name,
+            dataType=_spark_type_for(col.data_type),
+            nullable=col.nullable if col.lineage else True,
+        )
+        for col in silver.clean_columns
+    ]
+    fields.extend(
+        StructField(
+            name=col.name,
+            dataType=_spark_type_for(col.data_type),
+            nullable=col.nullable,
+        )
+        for col in silver.rejected_additional_columns
     )
+    return StructType(fields)
