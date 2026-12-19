@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from taxi_etl.bronze_to_silver.dq_report import (
+    build_dq_report_payload,
+    parse_s3_uri,
+    resolve_dq_report_path,
+    write_dq_report,
+)
 from taxi_etl.bronze_to_silver.iceberg import (
     build_create_clean_table_sql,
     build_create_rejected_table_sql,
@@ -41,6 +47,7 @@ __all__ = [
     "build_create_clean_table_sql",
     "build_create_rejected_table_sql",
     "build_delete_rejected_sql",
+    "build_dq_report_payload",
     "build_merge_clean_sql",
     "compute_dq_metrics",
     "deduplicate_valid_rows",
@@ -49,14 +56,17 @@ __all__ = [
     "main",
     "merge_trips_clean",
     "normalize_bronze_header_aliases",
+    "parse_s3_uri",
     "prepare_bronze_for_silver",
     "qualify_table_name",
     "read_bronze_csv",
+    "resolve_dq_report_path",
     "run_bronze_to_silver",
     "split_clean_and_rejected",
     "standardize_bronze_columns",
     "validate_bronze_columns",
     "validate_bronze_input_path",
     "validate_sql_identifier",
+    "write_dq_report",
     "write_trips_rejected",
 ]

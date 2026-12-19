@@ -24,9 +24,16 @@ resource "aws_iam_role" "glue_etl" {
 
 data "aws_iam_policy_document" "glue_etl_policy" {
   statement {
+    sid       = "S3GetLakeBucketLocation"
+    effect    = "Allow"
+    actions   = ["s3:GetBucketLocation"]
+    resources = [var.data_lake_bucket_arn]
+  }
+
+  statement {
     sid     = "S3ListLakePrefixes"
     effect  = "Allow"
-    actions = ["s3:ListBucket", "s3:GetBucketLocation"]
+    actions = ["s3:ListBucket"]
 
     resources = [var.data_lake_bucket_arn]
 
@@ -63,6 +70,7 @@ data "aws_iam_policy_document" "glue_etl_policy" {
       "s3:GetObject",
       "s3:PutObject",
       "s3:DeleteObject",
+      "s3:AbortMultipartUpload",
     ]
 
     resources = [
@@ -108,6 +116,7 @@ data "aws_iam_policy_document" "glue_etl_policy" {
       "logs:CreateLogGroup",
       "logs:CreateLogStream",
       "logs:PutLogEvents",
+      "logs:DescribeLogStreams",
     ]
 
     resources = [

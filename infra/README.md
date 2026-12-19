@@ -13,4 +13,5 @@ See [docs/runbooks/aws-bootstrap-and-deploy.md](../docs/runbooks/aws-bootstrap-a
 | `modules/data_lake/` | Single S3 data-lake bucket (`taxi-<env>-lake-<account_id>`), TLS policy, lifecycle, EventBridge |
 | `modules/glue_catalog/` | Glue Data Catalog databases `taxi_silver` and `taxi_gold` |
 | `modules/iam_glue/` | Least-privilege IAM role `taxi-<env>-glue-etl` for Glue ETL jobs |
+| `modules/glue_silver_job/` | Glue 5.0 Bronze-to-Silver Iceberg job, packaged `taxi_etl.zip` & entrypoint script in `scripts/`, CloudWatch log group |
 | `modules/budget/` | Monthly AWS Budgets cost alert ($10/month default) |

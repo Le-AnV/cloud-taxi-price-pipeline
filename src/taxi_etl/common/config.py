@@ -16,6 +16,18 @@ def generate_batch_id(now: datetime | None = None) -> str:
     return f"batch_{ts.strftime('%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:8]}"
 
 
+def _parse_bool_arg(raw: str | bool) -> bool:
+    """Parse boolean CLI or AWS Glue string arguments (e.g. 'true'/'false')."""
+    if isinstance(raw, bool):
+        return raw
+    normalized = raw.strip().lower()
+    if normalized in {"1", "true", "yes", "y", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "n", "off"}:
+        return False
+    raise ValueError(f"Invalid boolean argument value: {raw!r}")
+
+
 @dataclass(frozen=True)
 class BronzeToSilverConfig:
     """Runtime configuration for the Bronze-to-Silver ETL job."""
@@ -26,6 +38,8 @@ class BronzeToSilverConfig:
     clean_table: str = "trips_clean"
     rejected_table: str = "trips_rejected"
     batch_id: str = field(default_factory=generate_batch_id)
+    job_name: str = "taxi-bronze-to-silver"
+    job_run_id: str | None = None
     dq_report_path: str | None = None
     contracts_dir: Path | None = None
     validate_bronze_key: bool = False
@@ -38,10 +52,20 @@ class BronzeToSilverConfig:
             ("clean_table", self.clean_table),
             ("rejected_table", self.rejected_table),
             ("batch_id", self.batch_id),
+            ("job_name", self.job_name),
         )
         for field_name, value in required_fields:
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{field_name} must be a non-empty string")
+        if self.job_run_id is not None and (
+            not isinstance(self.job_run_id, str) or not self.job_run_id.strip()
+        ):
+            raise ValueError("job_run_id must be a non-empty string when provided")
+
+    @property
+    def resolved_job_run_id(self) -> str:
+        """Return explicit job_run_id or fall back to batch_id for local runs."""
+        return self.job_run_id if self.job_run_id is not None else self.batch_id
 
 
 def parse_bronze_to_silver_args(
@@ -98,17 +122,25 @@ def parse_bronze_to_silver_args(
         help="Explicit batch identifier (defaults to JOB_RUN_ID or generated ID).",
     )
     parser.add_argument(
+        "--JOB_NAME",
+        "--job-name",
+        dest="job_name",
+        default="taxi-bronze-to-silver",
+        help="AWS Glue JOB_NAME (recorded in DQ reports and Spark app name).",
+    )
+    parser.add_argument(
         "--JOB_RUN_ID",
+        "--job-run-id",
         dest="job_run_id",
         default=None,
-        help="AWS Glue JOB_RUN_ID fallback when --BATCH_ID is not supplied.",
+        help="AWS Glue JOB_RUN_ID (recorded in DQ reports and fallback for batch_id).",
     )
     parser.add_argument(
         "--DQ_REPORT_PATH",
         "--dq-report-path",
         dest="dq_report_path",
         default=None,
-        help="Optional output path for the DQ report JSON.",
+        help="Optional output path or prefix (ending in '/') for the DQ report JSON.",
     )
     parser.add_argument(
         "--CONTRACTS_DIR",
@@ -121,8 +153,10 @@ def parse_bronze_to_silver_args(
         "--VALIDATE_BRONZE_KEY",
         "--validate-bronze-key",
         dest="validate_bronze_key",
-        action="store_true",
-        help="Enforce Bronze S3 key regex validation on input_path.",
+        nargs="?",
+        const="true",
+        default="false",
+        help="Enforce Bronze S3 key regex validation (flag or true/false).",
     )
 
     namespace, _ = parser.parse_known_args(argv)
@@ -130,6 +164,9 @@ def parse_bronze_to_silver_args(
         namespace.batch_id
         if namespace.batch_id is not None
         else (namespace.job_run_id or generate_batch_id())
+    )
+    resolved_job_run_id = (
+        namespace.job_run_id.strip() if namespace.job_run_id is not None else None
     )
     contracts_dir = (
         Path(namespace.contracts_dir) if namespace.contracts_dir is not None else None
@@ -142,11 +179,13 @@ def parse_bronze_to_silver_args(
         clean_table=namespace.clean_table.strip(),
         rejected_table=namespace.rejected_table.strip(),
         batch_id=resolved_batch_id.strip(),
+        job_name=namespace.job_name.strip(),
+        job_run_id=resolved_job_run_id,
         dq_report_path=(
             namespace.dq_report_path.strip()
             if namespace.dq_report_path is not None
             else None
         ),
         contracts_dir=contracts_dir,
-        validate_bronze_key=bool(namespace.validate_bronze_key),
+        validate_bronze_key=_parse_bool_arg(namespace.validate_bronze_key),
     )

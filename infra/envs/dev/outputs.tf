@@ -27,3 +27,23 @@ output "budget_name" {
   description = "Name of the monthly AWS cost budget."
   value       = module.budget.budget_name
 }
+
+output "silver_glue_job_name" {
+  description = "Name of the Bronze-to-Silver Glue 5.0 job."
+  value       = module.glue_silver_job.job_name
+}
+
+output "silver_glue_job_arn" {
+  description = "ARN of the Bronze-to-Silver Glue 5.0 job."
+  value       = module.glue_silver_job.job_arn
+}
+
+output "silver_dq_report_prefix_s3_uri" {
+  description = "S3 prefix where Silver DQ report JSON files are written."
+  value       = module.glue_silver_job.dq_report_prefix_s3_uri
+}
+
+output "silver_glue_log_group_name" {
+  description = "CloudWatch log group name for the Bronze-to-Silver Glue job."
+  value       = module.glue_silver_job.log_group_name
+}
