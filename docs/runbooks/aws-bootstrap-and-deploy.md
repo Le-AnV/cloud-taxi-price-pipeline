@@ -45,7 +45,29 @@ terraform plan   # Expected: "No changes. Your infrastructure matches the config
 
 > **Important:** Open the AWS Budgets confirmation email and confirm the SNS/email subscription so alerts are delivered.
 
-## 3. Safe Teardown Order
+## 3. Run the Bronze → Silver Glue 5.0 Job & Inspect DQ Reports
+
+After `terraform apply` provisions `taxi-dev-bronze-to-silver` and uploads `scripts/bronze_to_silver.py` + `scripts/taxi_etl.zip`, trigger a batch run for each of the 4 Bronze files (one at a time, since `MaxConcurrentRuns = 1`):
+
+```bash
+LAKE_BUCKET="$(terraform -chdir=infra/envs/dev output -raw data_lake_bucket_name)"
+JOB_NAME="$(terraform -chdir=infra/envs/dev output -raw silver_glue_job_name)"
+
+aws glue start-job-run \
+  --job-name "$JOB_NAME" \
+  --arguments "{
+    \"--INPUT_PATH\": \"s3://${LAKE_BUCKET}/bronze/yellow_tripdata/year=2016/month=02/yellow_tripdata_2016-02.csv\",
+    \"--BATCH_ID\": \"2016-02-run-001\"
+  }"
+```
+
+Inspect the emitted DQ report JSON (conforming to [glue_job_dq_report.schema.json](../../contracts/events/glue_job_dq_report.schema.json)):
+
+```bash
+aws s3 cp "s3://${LAKE_BUCKET}/silver/_dq_reports/2016-02-run-001.json" -
+```
+
+## 4. Safe Teardown Order
 
 1. Empty the data-lake S3 bucket (if destroying `envs/dev`).
 2. Run `terraform destroy` in `infra/envs/dev`.

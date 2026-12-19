@@ -29,3 +29,12 @@ module "budget" {
   monthly_limit_usd = var.monthly_limit_usd
   budget_email      = var.budget_email
 }
+
+module "glue_silver_job" {
+  source = "../../modules/glue_silver_job"
+
+  environment           = var.environment
+  data_lake_bucket_name = module.data_lake.bucket_name
+  glue_role_arn         = module.iam_glue.role_arn
+  silver_database_name  = module.glue_catalog.silver_database_name
+}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import pkgutil
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,6 +22,48 @@ def resolve_contracts_dir(contracts_dir: Path | None = None) -> Path:
     if env_dir:
         return Path(env_dir)
     return DEFAULT_CONTRACTS_DIR
+
+
+def _load_contract_yaml(
+    subdir: str,
+    filename: str,
+    *,
+    path: Path | None = None,
+    contracts_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Load a contract YAML from explicit path, directory, cwd, or zip bundle.
+
+    Supports:
+    1. Explicit file ``path``.
+    2. Repo/nested layout (``<contracts_dir>/<subdir>/<filename>``) and flat
+       directory layout (``<contracts_dir>/<filename>``, e.g. Glue ``--extra-files``).
+    3. Current working directory flat file (Glue driver staging dir).
+    4. Bundled ``taxi_etl/_contracts/<subdir>/<filename>`` inside ``taxi_etl.zip``.
+    """
+    if path is not None:
+        return _load_yaml(Path(path))
+
+    explicit_dir = contracts_dir is not None or bool(
+        os.environ.get("TAXI_ETL_CONTRACTS_DIR")
+    )
+    base_dir = resolve_contracts_dir(contracts_dir)
+    candidates = [base_dir / subdir / filename, base_dir / filename]
+    for candidate in candidates:
+        if candidate.is_file():
+            return _load_yaml(candidate)
+
+    if not explicit_dir:
+        cwd_candidate = Path.cwd() / filename
+        if cwd_candidate.is_file():
+            return _load_yaml(cwd_candidate)
+
+        bundled = pkgutil.get_data("taxi_etl", f"_contracts/{subdir}/{filename}")
+        if bundled is not None:
+            return yaml.safe_load(bundled.decode("utf-8"))
+
+    raise FileNotFoundError(
+        f"Contract file {subdir}/{filename} not found under {base_dir}"
+    )
 
 
 @dataclass(frozen=True)
@@ -118,12 +161,12 @@ def load_bronze_contract(
     contracts_dir: Path | None = None,
 ) -> BronzeContract:
     """Load the Bronze Yellow Taxi CSV contract."""
-    contract_path = (
-        Path(path)
-        if path is not None
-        else resolve_contracts_dir(contracts_dir) / "bronze" / "yellow_tripdata_v1.yaml"
+    raw = _load_contract_yaml(
+        "bronze",
+        "yellow_tripdata_v1.yaml",
+        path=path,
+        contracts_dir=contracts_dir,
     )
-    raw = _load_yaml(contract_path)
     storage = raw["storage"]
     columns = tuple(
         BronzeColumnSpec(
@@ -152,12 +195,12 @@ def load_silver_contract(
     contracts_dir: Path | None = None,
 ) -> SilverContract:
     """Load the Silver Iceberg trips contract."""
-    contract_path = (
-        Path(path)
-        if path is not None
-        else resolve_contracts_dir(contracts_dir) / "silver" / "trips_v1.yaml"
+    raw = _load_contract_yaml(
+        "silver",
+        "trips_v1.yaml",
+        path=path,
+        contracts_dir=contracts_dir,
     )
-    raw = _load_yaml(contract_path)
     tables = raw["tables"]
     clean_columns = tuple(
         SilverColumnSpec(

@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import json
+import logging
 from collections.abc import Sequence
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+from taxi_etl.bronze_to_silver.dq_report import (
+    build_dq_report_payload,
+    resolve_dq_report_path,
+    write_dq_report,
+)
 from taxi_etl.bronze_to_silver.iceberg import (
     ensure_silver_tables,
     merge_trips_clean,
@@ -25,6 +32,8 @@ from taxi_etl.common.spark import create_spark_session
 if TYPE_CHECKING:
     from pyspark.sql import SparkSession
 
+logger = logging.getLogger(__name__)
+
 
 def run_bronze_to_silver(
     spark: SparkSession,
@@ -32,8 +41,10 @@ def run_bronze_to_silver(
     ingested_at: datetime | None = None,
     *,
     write_tables: bool = True,
+    generated_at: datetime | None = None,
+    s3_client: Any | None = None,
 ) -> BatchDQMetrics:
-    """Execute Bronze-to-Silver validation, deduplication, and Iceberg writes."""
+    """Execute Bronze-to-Silver validation, Iceberg writes, and DQ report."""
     bronze_contract = load_bronze_contract(contracts_dir=config.contracts_dir)
     silver_contract = load_silver_contract(contracts_dir=config.contracts_dir)
 
@@ -93,6 +104,25 @@ def run_bronze_to_silver(
                 batch_id=config.batch_id,
             )
 
+        dq_payload = build_dq_report_payload(
+            metrics,
+            job_name=config.job_name,
+            job_run_id=config.resolved_job_run_id,
+            generated_at=generated_at,
+        )
+        if config.dq_report_path is not None:
+            resolved_report_path = resolve_dq_report_path(
+                config.dq_report_path,
+                batch_id=config.batch_id,
+            )
+            written_path = write_dq_report(
+                dq_payload,
+                resolved_report_path,
+                s3_client=s3_client,
+            )
+            logger.info("Wrote Silver DQ report to %s", written_path)
+
+        logger.info("Silver DQ summary: %s", json.dumps(dq_payload, sort_keys=True))
         return metrics
     finally:
         clean_df.unpersist()
@@ -101,8 +131,12 @@ def run_bronze_to_silver(
 
 def main(argv: Sequence[str] | None = None) -> None:
     """CLI / AWS Glue entrypoint for the Bronze-to-Silver job."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
     config = parse_bronze_to_silver_args(argv)
-    spark = create_spark_session(app_name="bronze_to_silver")
+    spark = create_spark_session(app_name=config.job_name)
     try:
         run_bronze_to_silver(spark=spark, config=config)
     finally:

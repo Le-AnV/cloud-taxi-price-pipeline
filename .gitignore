@@ -50,6 +50,7 @@ htmlcov/
 *.tfstate
 *.tfstate.*
 .terraform/
+infra/**/.build/
 *.tfvars
 !*.tfvars.example
 backend.hcl
