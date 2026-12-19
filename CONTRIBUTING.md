@@ -4,6 +4,7 @@
 
 - **Python tooling:** [`uv`](https://docs.astral.sh/uv/) `>= 0.13` (manages Python `3.11` and `.venv/` automatically)
 - **Frontend:** Node.js `20+` and `npm`
+- **Spark ETL tests (Phase 2+):** Java `17` (Temurin / OpenJDK 17, matching AWS Glue 5.0 / PySpark 3.5)
 - **Containers:** Docker (for verifying `inference/Dockerfile`)
 - **Infrastructure (Phase 1 Task 4+):** Terraform `>= 1.11` and AWS CLI with a non-root IAM profile
 
@@ -23,11 +24,14 @@ uv sync --group ml
 uv run ruff check .
 uv run ruff format --check .
 
-# Run all unit + contract tests
-uv run pytest
+# Run all non-Spark unit + contract tests
+uv run pytest -m "not spark"
 
 # Run contract tests only
 uv run pytest -m contract
+
+# Run local PySpark + Iceberg ETL tests (requires Java 17)
+uv run --group etl pytest -m spark
 
 # Install local git pre-commit hooks (one-time)
 uv run pre-commit install
@@ -43,7 +47,7 @@ cd inference/frontend && npm ci && npm run typecheck && npm run build
 - **Pull Requests:**
   - Scope each PR to a single reviewable task and link the GitHub Issue with `Closes #<id>`.
   - Complete the checklist in [.github/pull_request_template.md](.github/pull_request_template.md).
-  - All checks aggregated under **`CI Gate`** (`lint`, `test`, `frontend`, path-filtered `docker`) must pass before merging into `main`.
+  - All checks aggregated under **`CI Gate`** (`lint`, `test`, `spark-test`, `frontend`, path-filtered `docker`) must pass before merging into `main`.
 
 ## Evolving Data, Event, ML & API Contracts
 
