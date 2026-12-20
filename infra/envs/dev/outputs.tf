@@ -47,3 +47,23 @@ output "silver_glue_log_group_name" {
   description = "CloudWatch log group name for the Bronze-to-Silver Glue job."
   value       = module.glue_silver_job.log_group_name
 }
+
+output "gold_glue_job_name" {
+  description = "Name of the Silver-to-Gold Glue 5.0 job."
+  value       = module.glue_gold_job.job_name
+}
+
+output "gold_glue_job_arn" {
+  description = "ARN of the Silver-to-Gold Glue 5.0 job."
+  value       = module.glue_gold_job.job_arn
+}
+
+output "gold_reconciliation_report_prefix_s3_uri" {
+  description = "S3 prefix where Gold reconciliation report JSON files are written."
+  value       = module.glue_gold_job.reconciliation_report_prefix_s3_uri
+}
+
+output "gold_glue_log_group_name" {
+  description = "CloudWatch log group name for the Silver-to-Gold Glue job."
+  value       = module.glue_gold_job.log_group_name
+}

@@ -13,6 +13,7 @@ locals {
   bundled_contract_files = [
     "bronze/yellow_tripdata_v1.yaml",
     "silver/trips_v1.yaml",
+    "gold/star_schema_v2.yaml",
   ]
 
   iceberg_spark_conf = join(" --conf ", [

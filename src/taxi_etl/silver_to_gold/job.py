@@ -29,6 +29,10 @@ from taxi_etl.silver_to_gold.iceberg import (
     merge_gold_dimension,
 )
 from taxi_etl.silver_to_gold.location import build_dim_location_df
+from taxi_etl.silver_to_gold.reconciliation import (
+    format_reconciliation_failure,
+    run_gold_reconciliation,
+)
 
 if TYPE_CHECKING:
     from pyspark.sql import SparkSession
@@ -95,10 +99,10 @@ def run_silver_to_gold(
     spark: SparkSession,
     config: SilverToGoldConfig,
     *,
+    raise_on_reconciliation_failure: bool = True,
     s3_client: Any | None = None,
 ) -> dict[str, Any]:
-    """Execute Silver-to-Gold Star Schema v2 loads and return load summary."""
-    del s3_client  # Used by reconciliation report hook in Task 3.
+    """Execute Silver-to-Gold Star Schema v2 loads and post-load reconciliation."""
     gold = load_gold_contract(contracts_dir=config.contracts_dir)
     months = parse_batch_months(config.batch_months)
 
@@ -164,6 +168,22 @@ def run_silver_to_gold(
         )
 
         batch_rows = fact_df.count()
+        reconciliation = run_gold_reconciliation(
+            spark=spark,
+            catalog_name=config.catalog_name,
+            silver_database=config.silver_database,
+            silver_clean_table=config.silver_clean_table,
+            gold_database=config.gold_database,
+            fact_table=config.fact_table,
+            dim_tables=dim_tables,
+            batch_months=list(months),
+            batch_id=config.batch_id,
+            job_name=config.job_name,
+            job_run_id=config.resolved_job_run_id,
+            report_path=config.reconciliation_report_path,
+            s3_client=s3_client,
+            contract=gold,
+        )
         summary = {
             "batch_id": config.batch_id,
             "job_name": config.job_name,
@@ -171,8 +191,11 @@ def run_silver_to_gold(
             "batch_months": list(months),
             "fact_table": fact_table_name,
             "fact_batch_rows": batch_rows,
+            "reconciliation": reconciliation.to_dict(),
         }
         logger.info("Gold Silver-to-Gold load complete: %s", summary)
+        if raise_on_reconciliation_failure and not reconciliation.passed:
+            raise RuntimeError(format_reconciliation_failure(reconciliation))
         return summary
     finally:
         fact_df.unpersist()
