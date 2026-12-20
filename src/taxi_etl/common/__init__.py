@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from taxi_etl.common.config import (
     BronzeToSilverConfig,
+    SilverToGoldConfig,
     generate_batch_id,
     parse_bronze_to_silver_args,
+    parse_silver_to_gold_args,
 )
 from taxi_etl.common.contracts import (
     DEFAULT_CONTRACTS_DIR,
@@ -55,6 +57,7 @@ __all__ = [
     "GoldForeignKeySpec",
     "SilverColumnSpec",
     "SilverContract",
+    "SilverToGoldConfig",
     "bronze_column_names",
     "build_bronze_schema",
     "build_gold_dimension_schema",
@@ -70,6 +73,7 @@ __all__ = [
     "load_gold_contract",
     "load_silver_contract",
     "parse_bronze_to_silver_args",
+    "parse_silver_to_gold_args",
     "qualify_table_name",
     "resolve_contracts_dir",
     "silver_clean_column_names",
