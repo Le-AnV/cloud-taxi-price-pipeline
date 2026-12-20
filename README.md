@@ -38,9 +38,94 @@ Processing multi-million-row NYC TLC Yellow Taxi trip datasets (`11,382,048` row
 
 ### Gold Layer Star Schema
 
-![Gold Layer Star Schema](docs/assets/gold_star_schema.png)
+```mermaid
+erDiagram
+    fact_trips }o--|| dim_date : "pickup_date_key / dropoff_date_key"
+    fact_trips }o--|| dim_time : "pickup_time_key"
+    fact_trips }o--|| dim_location : "pickup_location_key / dropoff_location_key"
+    fact_trips }o--|| dim_vendor : "vendor_key"
+    fact_trips }o--|| dim_payment_type : "payment_type_key"
+    fact_trips }o--|| dim_rate_code : "rate_code_key"
 
-*Current v1 Gold Star Schema; see [docs/data-dictionary.md](docs/data-dictionary.md) and [contracts/gold/star_schema_v2.yaml](contracts/gold/star_schema_v2.yaml) for the target Star Schema v2 specification.*
+    fact_trips {
+        string trip_id PK "SHA-256 hash (9 inputs)"
+        int pickup_date_key FK
+        int dropoff_date_key FK
+        int pickup_time_key FK
+        bigint pickup_location_key FK
+        bigint dropoff_location_key FK
+        int vendor_key FK
+        int payment_type_key FK
+        int rate_code_key FK
+        string store_and_fwd_flag
+        timestamp pickup_datetime "Partition months()"
+        timestamp dropoff_datetime
+        int passenger_count
+        double trip_distance_miles
+        double duration_minutes
+        double fare_amount
+        double extra_amount
+        double mta_tax_amount
+        double tip_amount
+        double tolls_amount
+        double improvement_surcharge
+        double total_amount
+        double pickup_latitude
+        double pickup_longitude
+        double dropoff_latitude
+        double dropoff_longitude
+        string batch_id
+        string source_file
+        timestamp ingested_at
+    }
+
+    dim_date {
+        int date_key PK "YYYYMMDD (-1 Unknown)"
+        date full_date
+        int year
+        int quarter
+        int month
+        string month_name
+        int day
+        int day_of_week "ISO 1=Mon..7=Sun"
+        string day_name
+        boolean is_weekend
+        boolean is_us_holiday
+    }
+
+    dim_time {
+        int time_key PK "HHMM (-1 Unknown)"
+        int hour_24
+        int minute_of_hour
+        string time_of_day_bucket
+        boolean is_rush_hour_window
+    }
+
+    dim_location {
+        bigint location_key PK "500m grid (-1 Unknown)"
+        double grid_lat
+        double grid_lon
+        string zone_name
+        string borough
+    }
+
+    dim_vendor {
+        int vendor_key PK "-1 Unknown"
+        string vendor_name
+    }
+
+    dim_payment_type {
+        int payment_type_key PK "-1 Unknown"
+        string payment_name
+    }
+
+    dim_rate_code {
+        int rate_code_key PK "-1 Unknown"
+        string rate_code_name
+    }
+```
+
+*Star Schema v2 on Apache Iceberg (`taxi_gold`, implemented in `src/taxi_etl/silver_to_gold/` and enforced by [contracts/gold/star_schema_v2.yaml](contracts/gold/star_schema_v2.yaml)). For the historical v1 diagram, see [docs/assets/gold_star_schema.png](docs/assets/gold_star_schema.png).*
 
 ### Deployed Inference UI & Cloud Deployment
 

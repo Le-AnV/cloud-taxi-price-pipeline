@@ -80,12 +80,12 @@ Defined in [contracts/gold/star_schema_v2.yaml](../contracts/gold/star_schema_v2
 
 | Table | Primary Key | Grain / Population | Key Attributes |
 |---|---|---|---|
-| `dim_date` | `date_key` (`YYYYMMDD` int, `-1` unknown) | Pre-generated calendar | `full_date`, `year`, `quarter`, `month`, `month_name`, `day`, `day_of_week`, `day_name`, `is_weekend`, `is_us_holiday` |
-| `dim_time` | `time_key` (`HHMM` int, `-1` unknown) | 1,440 minutes of day | `hour_24`, `minute_of_hour`, `time_of_day_bucket`, `is_rush_hour_window` |
-| `dim_location` | `location_key` (`bigint`, `-1` unknown) | ~500m arithmetic lat/lon grid | `grid_lat`, `grid_lon`, `zone_name` (nullable), `borough` (nullable) |
-| `dim_vendor` | `vendor_key` (`int`) | Static seed (`seeds/`) | `vendor_name` (`-1: Unknown`, `1: Creative Mobile Technologies`, `2: VeriFone Inc`) |
-| `dim_payment_type` | `payment_type_key` (`int`) | Static seed (`seeds/`) | `payment_name` (`-1: Unknown`, `1: Credit Card`, `2: Cash`, `3: No Charge`, `4: Dispute`, `5: Unknown`, `6: Voided Trip`) |
-| `dim_rate_code` | `rate_code_key` (`int`) | Static seed (`seeds/`) | `rate_code_name` (`-1: Unknown`, `1: Standard Rate`, `2: JFK`, `3: Newark`, `4: Nassau or Westchester`, `5: Negotiated Fare`, `6: Group Ride`) |
+| `dim_date` | `date_key` (`YYYYMMDD` int, `-1` unknown) | Pre-generated calendar (`2014-01-01..2017-12-31`, 1,462 rows incl. `-1`) | `full_date`, `year`, `quarter`, `month`, `month_name`, `day`, `day_of_week` (ISO 1=Mon..7=Sun), `day_name`, `is_weekend`, `is_us_holiday` (10 US federal holidays, actual & OPM observed) |
+| `dim_time` | `time_key` (`HHMM` int, `-1` unknown) | 1,440 minutes of day + `-1` (1,441 rows) | `hour_24`, `minute_of_hour`, `time_of_day_bucket` (`Night`, `Morning`, `Afternoon`, `Evening`, `Unknown`), `is_rush_hour_window` (`07–09`, `16–19`) |
+| `dim_location` | `location_key` (`bigint`, `-1` unknown) | ~500m arithmetic lat/lon grid (`lat_step=0.0045°`, `lon_step=0.0060°`, `stride=10000`) | `grid_lat`, `grid_lon`, `zone_name` (nullable), `borough` (nullable) |
+| `dim_vendor` | `vendor_key` (`int`) | Static seed ([seeds/dim_vendor.csv](../seeds/dim_vendor.csv)) | `vendor_name` (`-1: Unknown`, `1: Creative Mobile Technologies`, `2: VeriFone Inc`) |
+| `dim_payment_type` | `payment_type_key` (`int`) | Static seed ([seeds/dim_payment_type.csv](../seeds/dim_payment_type.csv)) | `payment_name` (`-1: Unknown`, `1: Credit Card`, `2: Cash`, `3: No Charge`, `4: Dispute`, `5: Unknown`, `6: Voided Trip`) |
+| `dim_rate_code` | `rate_code_key` (`int`) | Static seed ([seeds/dim_rate_code.csv](../seeds/dim_rate_code.csv)) | `rate_code_name` (`-1: Unknown`, `1: Standard Rate`, `2: JFK`, `3: Newark`, `4: Nassau or Westchester`, `5: Negotiated Fare`, `6: Group Ride`) |
 
 ---
 
