@@ -1,0 +1,142 @@
+{
+  "Comment": "Distributed Map backfill state machine invoking taxi-etl over S3 Bronze keys",
+  "StartAt": "ResolvePrefix",
+  "States": {
+    "ResolvePrefix": {
+      "Type": "Choice",
+      "Comment": "Allow callers to override the Bronze prefix or default to bronze/yellow_tripdata/.",
+      "Choices": [
+        {
+          "Variable": "$.prefix",
+          "IsPresent": true,
+          "Next": "UseCustomPrefix"
+        }
+      ],
+      "Default": "UseDefaultPrefix"
+    },
+    "UseCustomPrefix": {
+      "Type": "Pass",
+      "Parameters": {
+        "prefix.$": "$.prefix"
+      },
+      "Next": "BackfillBronzeObjects"
+    },
+    "UseDefaultPrefix": {
+      "Type": "Pass",
+      "Parameters": {
+        "prefix": "bronze/yellow_tripdata/"
+      },
+      "Next": "BackfillBronzeObjects"
+    },
+    "BackfillBronzeObjects": {
+      "Type": "Map",
+      "Comment": "Iterate over S3 Bronze objects sequentially (MaxConcurrency=1-2) and invoke taxi-etl.",
+      "MaxConcurrency": ${backfill_max_concurrency},
+      "ItemReader": {
+        "Resource": "arn:aws:states:::s3:listObjectsV2",
+        "Parameters": {
+          "Bucket": "${data_lake_bucket_name}",
+          "Prefix.$": "$.prefix"
+        }
+      },
+      "ItemProcessor": {
+        "ProcessorConfig": {
+          "Mode": "DISTRIBUTED",
+          "ExecutionType": "STANDARD"
+        },
+        "StartAt": "FilterSupportedBronzeFile",
+        "States": {
+          "FilterSupportedBronzeFile": {
+            "Type": "Choice",
+            "Choices": [
+              {
+                "And": [
+                  {
+                    "Variable": "$.Key",
+                    "StringMatches": "bronze/yellow_tripdata/*.csv"
+                  },
+                  {
+                    "Variable": "$.Size",
+                    "NumericGreaterThan": 0
+                  }
+                ],
+                "Next": "InvokeTaxiEtl"
+              },
+              {
+                "And": [
+                  {
+                    "Variable": "$.Key",
+                    "StringMatches": "bronze/yellow_tripdata/*.parquet"
+                  },
+                  {
+                    "Variable": "$.Size",
+                    "NumericGreaterThan": 0
+                  }
+                ],
+                "Next": "InvokeTaxiEtl"
+              }
+            ],
+            "Default": "SkipUnsupportedObject"
+          },
+          "SkipUnsupportedObject": {
+            "Type": "Pass",
+            "End": true
+          },
+          "InvokeTaxiEtl": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::states:startExecution.sync:2",
+            "Parameters": {
+              "StateMachineArn": "${taxi_etl_state_machine_arn}",
+              "Input": {
+                "bucket": "${data_lake_bucket_name}",
+                "key.$": "$.Key",
+                "size.$": "$.Size",
+                "etag.$": "$.ETag",
+                "event_time.$": "$$.Execution.StartTime"
+              }
+            },
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.map_results",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "NotifyBackfillFailure"
+        }
+      ],
+      "Next": "NotifyBackfillSuccess"
+    },
+    "NotifyBackfillSuccess": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${sns_topic_arn}",
+        "Subject": "[taxi-etl-backfill] SUCCEEDED",
+        "Message.$": "States.Format('Bronze backfill completed cleanly for prefix {} (execution: {}).', $.prefix, $$.Execution.Id)"
+      },
+      "ResultPath": "$.notification",
+      "End": true
+    },
+    "NotifyBackfillFailure": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${sns_topic_arn}",
+        "Subject": "[taxi-etl-backfill] FAILED",
+        "Message.$": "States.Format('Bronze backfill failed (execution: {}). Error: {} Cause: {}', $$.Execution.Id, $.error.Error, $.error.Cause)"
+      },
+      "ResultPath": "$.notification",
+      "Next": "BackfillFailed"
+    },
+    "BackfillFailed": {
+      "Type": "Fail",
+      "Error": "TaxiEtlBackfillFailed",
+      "Cause": "Backfill execution failed; inspect SNS alert and Distributed Map execution history."
+    }
+  }
+}
