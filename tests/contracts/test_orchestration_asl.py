@@ -203,6 +203,8 @@ def test_backfill_asl_uses_distributed_map_and_safe_concurrency() -> None:
 
     invoke = inner["InvokeTaxiEtl"]
     assert invoke["Resource"] == "arn:aws:states:::states:startExecution.sync:2"
+    # s3:listObjectsV2 ItemReader emits "Etag" (lowercase t), not "ETag".
+    assert invoke["Parameters"]["Input"]["etag.$"] == "$.Etag"
     assert states["NotifyBackfillSuccess"]["Resource"] == "arn:aws:states:::sns:publish"
     assert states["NotifyBackfillFailure"]["Resource"] == "arn:aws:states:::sns:publish"
     assert states["BackfillFailed"]["Type"] == "Fail"
