@@ -1,0 +1,61 @@
+variable "environment" {
+  description = "Environment name (e.g. dev)."
+  type        = string
+}
+
+variable "aws_account_id" {
+  description = "12-digit AWS account ID for confused-deputy trust conditions."
+  type        = string
+}
+
+variable "aws_region" {
+  description = "AWS region where orchestration resources are deployed."
+  type        = string
+}
+
+variable "data_lake_bucket_name" {
+  description = "Name of the S3 data-lake bucket emitting EventBridge events."
+  type        = string
+}
+
+variable "data_lake_bucket_arn" {
+  description = "ARN of the S3 data-lake bucket."
+  type        = string
+}
+
+variable "silver_glue_job_name" {
+  description = "Name of the Bronze-to-Silver Glue 5.0 job."
+  type        = string
+}
+
+variable "silver_glue_job_arn" {
+  description = "ARN of the Bronze-to-Silver Glue 5.0 job."
+  type        = string
+}
+
+variable "gold_glue_job_name" {
+  description = "Name of the Silver-to-Gold Glue 5.0 job."
+  type        = string
+}
+
+variable "gold_glue_job_arn" {
+  description = "ARN of the Silver-to-Gold Glue 5.0 job."
+  type        = string
+}
+
+variable "alert_email" {
+  description = "Email address subscribed to the SNS ETL alerts topic."
+  type        = string
+}
+
+variable "log_retention_days" {
+  description = "CloudWatch log retention in days for Step Functions logs."
+  type        = number
+  default     = 14
+}
+
+variable "enable_eventbridge_rule" {
+  description = "Whether the S3 Bronze Object Created EventBridge rule is enabled."
+  type        = bool
+  default     = true
+}
