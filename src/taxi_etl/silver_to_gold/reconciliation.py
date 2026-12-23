@@ -167,13 +167,19 @@ def run_gold_reconciliation(
         batch_months=batch_months,
     )
 
+    # Sum in fixed-point DECIMAL(18, 2) to avoid IEEE 754 float64 partition-order drift
+    # on multi-million-row batches (e.g. $0.015 drift over ~$187M for 2015-01).
     silver_agg = silver_scope.agg(
         F.count(F.lit(1)).alias("cnt"),
-        F.coalesce(F.sum(F.col("total_amount")), F.lit(0.0)).alias("total_amt"),
+        F.coalesce(F.sum(F.col("total_amount").cast("decimal(18, 2)")), F.lit(0)).alias(
+            "total_amt"
+        ),
     ).collect()[0]
     gold_agg = gold_scope.agg(
         F.count(F.lit(1)).alias("cnt"),
-        F.coalesce(F.sum(F.col("total_amount")), F.lit(0.0)).alias("total_amt"),
+        F.coalesce(F.sum(F.col("total_amount").cast("decimal(18, 2)")), F.lit(0)).alias(
+            "total_amt"
+        ),
     ).collect()[0]
 
     orphan_counts = count_orphan_foreign_keys(
