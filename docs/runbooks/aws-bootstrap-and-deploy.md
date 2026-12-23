@@ -108,6 +108,19 @@ aws stepfunctions start-execution \
 
 Uploading a new `.csv` or `.parquet` object under `bronze/yellow_tripdata/` automatically triggers the EventBridge rule (`taxi-dev-bronze-ingest`) and runs `ParseEvent → BronzeToSilver → ReadDQReport → DataQualityGate → SilverToGold → SNS`.
 
+3. **Run a full historical backfill** (reprocesses all Bronze files sequentially via Distributed Map, `MaxConcurrency = 1`):
+
+```bash
+BACKFILL_ARN="$(terraform -chdir=infra/envs/dev output -raw etl_backfill_state_machine_arn)"
+
+aws stepfunctions start-execution \
+  --state-machine-arn "$BACKFILL_ARN" \
+  --name "backfill-4-months-001" \
+  --input '{"prefix": "bronze/yellow_tripdata/"}'
+```
+
+CloudWatch alarms (`taxi-dev-etl-sfn-failed`, `taxi-dev-etl-backfill-sfn-failed`, and Glue failed-task alarms) plus the EventBridge rule `taxi-dev-glue-job-failure` publish failure notifications directly to the `taxi-dev-etl-alerts` SNS topic.
+
 ## 6. Safe Teardown Order
 
 1. Empty the data-lake S3 bucket (if destroying `envs/dev`).

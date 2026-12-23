@@ -92,3 +92,28 @@ output "etl_state_machine_log_group_name" {
   description = "CloudWatch log group name for the taxi-etl state machine."
   value       = module.orchestration.log_group_name
 }
+
+output "etl_backfill_state_machine_name" {
+  description = "Name of the Distributed Map backfill Step Functions state machine."
+  value       = module.orchestration.backfill_state_machine_name
+}
+
+output "etl_backfill_state_machine_arn" {
+  description = "ARN of the Distributed Map backfill Step Functions state machine."
+  value       = module.orchestration.backfill_state_machine_arn
+}
+
+output "etl_sfn_failed_alarm_name" {
+  description = "Name of the CloudWatch alarm for taxi-etl ExecutionsFailed."
+  value       = module.orchestration.sfn_failed_alarm_name
+}
+
+output "etl_backfill_failed_alarm_name" {
+  description = "Name of the CloudWatch alarm for taxi-etl-backfill ExecutionsFailed."
+  value       = module.orchestration.backfill_failed_alarm_name
+}
+
+output "glue_failure_eventbridge_rule_name" {
+  description = "Name of the EventBridge rule routing Glue job failures to SNS."
+  value       = module.orchestration.glue_failure_eventbridge_rule_name
+}

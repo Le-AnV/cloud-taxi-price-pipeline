@@ -37,3 +37,33 @@ output "log_group_name" {
   description = "CloudWatch log group name for the taxi-etl state machine."
   value       = aws_cloudwatch_log_group.taxi_etl.name
 }
+
+output "backfill_state_machine_name" {
+  description = "Name of the Distributed Map backfill Step Functions state machine."
+  value       = aws_sfn_state_machine.taxi_etl_backfill.name
+}
+
+output "backfill_state_machine_arn" {
+  description = "ARN of the Distributed Map backfill Step Functions state machine."
+  value       = aws_sfn_state_machine.taxi_etl_backfill.arn
+}
+
+output "backfill_role_arn" {
+  description = "ARN of the backfill Step Functions execution IAM role."
+  value       = aws_iam_role.sfn_backfill.arn
+}
+
+output "sfn_failed_alarm_name" {
+  description = "Name of the CloudWatch alarm for taxi-etl ExecutionsFailed."
+  value       = aws_cloudwatch_metric_alarm.sfn_taxi_etl_failed.alarm_name
+}
+
+output "backfill_failed_alarm_name" {
+  description = "Name of the CloudWatch alarm for taxi-etl-backfill ExecutionsFailed."
+  value       = aws_cloudwatch_metric_alarm.sfn_backfill_failed.alarm_name
+}
+
+output "glue_failure_eventbridge_rule_name" {
+  description = "Name of the EventBridge rule routing Glue job failures to SNS."
+  value       = aws_cloudwatch_event_rule.glue_job_failure.name
+}

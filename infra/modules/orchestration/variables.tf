@@ -59,3 +59,14 @@ variable "enable_eventbridge_rule" {
   type        = bool
   default     = true
 }
+
+variable "backfill_max_concurrency" {
+  description = "Maximum concurrent executions in the Distributed Map backfill state machine (1-2)."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.backfill_max_concurrency >= 1 && var.backfill_max_concurrency <= 2
+    error_message = "backfill_max_concurrency must be 1 or 2 to avoid Glue contention."
+  }
+}

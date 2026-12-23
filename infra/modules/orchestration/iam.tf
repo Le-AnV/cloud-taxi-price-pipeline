@@ -127,3 +127,115 @@ resource "aws_iam_role_policy" "eventbridge_sfn" {
   role   = aws_iam_role.eventbridge_sfn.id
   policy = data.aws_iam_policy_document.eventbridge_sfn_policy.json
 }
+
+data "aws_iam_policy_document" "sfn_backfill_assume_role" {
+  statement {
+    sid     = "StepFunctionsBackfillAssumeRole"
+    effect  = "Allow"
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["states.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [var.aws_account_id]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:states:${var.aws_region}:${var.aws_account_id}:stateMachine:taxi-${var.environment}-etl-backfill"]
+    }
+  }
+}
+
+resource "aws_iam_role" "sfn_backfill" {
+  name               = "taxi-${var.environment}-sfn-backfill"
+  assume_role_policy = data.aws_iam_policy_document.sfn_backfill_assume_role.json
+}
+
+# trivy:ignore:AVD-AWS-0057 Step Functions vended log delivery APIs require Resource "*" per AWS documentation.
+data "aws_iam_policy_document" "sfn_backfill_policy" {
+  statement {
+    sid       = "S3ListBronzeObjects"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [var.data_lake_bucket_arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["bronze/yellow_tripdata/*"]
+    }
+  }
+
+  statement {
+    sid     = "StartChildAndDistributedMapExecutions"
+    effect  = "Allow"
+    actions = ["states:StartExecution"]
+    resources = [
+      aws_sfn_state_machine.taxi_etl.arn,
+      "arn:aws:states:${var.aws_region}:${var.aws_account_id}:stateMachine:taxi-${var.environment}-etl-backfill",
+    ]
+  }
+
+  statement {
+    sid    = "ManageChildExecutions"
+    effect = "Allow"
+    actions = [
+      "states:DescribeExecution",
+      "states:StopExecution",
+    ]
+    resources = [
+      "arn:aws:states:${var.aws_region}:${var.aws_account_id}:execution:${local.state_machine_name}:*",
+      "arn:aws:states:${var.aws_region}:${var.aws_account_id}:execution:taxi-${var.environment}-etl-backfill:*",
+    ]
+  }
+
+  statement {
+    sid    = "StepFunctionsSyncEventBridgeRule"
+    effect = "Allow"
+    actions = [
+      "events:PutTargets",
+      "events:PutRule",
+      "events:DescribeRule",
+    ]
+    resources = [
+      "arn:aws:events:${var.aws_region}:${var.aws_account_id}:rule/StepFunctionsGetEventsForStepFunctionsExecutionRule",
+    ]
+  }
+
+  statement {
+    sid       = "SnsPublishBackfillAlerts"
+    effect    = "Allow"
+    actions   = ["sns:Publish"]
+    resources = [aws_sns_topic.etl_alerts.arn]
+  }
+
+  statement {
+    sid    = "StepFunctionsBackfillLogDelivery"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogDelivery",
+      "logs:GetLogDelivery",
+      "logs:UpdateLogDelivery",
+      "logs:DeleteLogDelivery",
+      "logs:ListLogDeliveries",
+      "logs:PutResourcePolicy",
+      "logs:DescribeResourcePolicies",
+      "logs:DescribeLogGroups",
+    ]
+    # Required by AWS Step Functions vended log delivery APIs.
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "sfn_backfill" {
+  name   = "taxi-${var.environment}-sfn-backfill-policy"
+  role   = aws_iam_role.sfn_backfill.id
+  policy = data.aws_iam_policy_document.sfn_backfill_policy.json
+}

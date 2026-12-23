@@ -147,3 +147,62 @@ def test_eventbridge_input_transformer_conforms_to_s3_ingest_event_contract() ->
     )
     validator.validate(payload)
     assert isinstance(payload["size"], int)
+
+
+def _render_backfill_asl() -> dict[str, Any]:
+    backfill_path = REPO_ROOT / "infra" / "statemachine" / "taxi_etl_backfill.asl.json"
+    raw = backfill_path.read_text(encoding="utf-8")
+    rendered = (
+        raw.replace("${data_lake_bucket_name}", "taxi-dev-lake-123456789012")
+        .replace(
+            "${taxi_etl_state_machine_arn}",
+            "arn:aws:states:us-east-1:123456789012:stateMachine:taxi-dev-etl",
+        )
+        .replace(
+            "${sns_topic_arn}",
+            "arn:aws:sns:us-east-1:123456789012:taxi-dev-etl-alerts",
+        )
+        .replace("${backfill_max_concurrency}", "1")
+    )
+    return json.loads(rendered)
+
+
+def test_backfill_asl_uses_distributed_map_and_safe_concurrency() -> None:
+    asl = _render_backfill_asl()
+    states = asl["States"]
+
+    assert asl["StartAt"] == "ResolvePrefix"
+    visited: set[str] = set()
+    queue = deque([asl["StartAt"]])
+    while queue:
+        current = queue.popleft()
+        if current in visited:
+            continue
+        visited.add(current)
+        queue.extend(_outgoing_targets(states[current]))
+    assert visited == set(states.keys())
+
+    map_state = states["BackfillBronzeObjects"]
+    assert map_state["Type"] == "Map"
+    assert map_state["MaxConcurrency"] == 1
+    assert map_state["ItemReader"]["Resource"] == "arn:aws:states:::s3:listObjectsV2"
+
+    processor = map_state["ItemProcessor"]
+    assert processor["ProcessorConfig"]["Mode"] == "DISTRIBUTED"
+    assert processor["ProcessorConfig"]["ExecutionType"] == "STANDARD"
+
+    inner = processor["States"]
+    filter_state = inner["FilterSupportedBronzeFile"]
+    assert filter_state["Type"] == "Choice"
+    patterns = [rule["And"][0]["StringMatches"] for rule in filter_state["Choices"]]
+    assert "bronze/yellow_tripdata/*.csv" in patterns
+    assert "bronze/yellow_tripdata/*.parquet" in patterns
+    assert all(
+        rule["And"][1]["NumericGreaterThan"] == 0 for rule in filter_state["Choices"]
+    )
+
+    invoke = inner["InvokeTaxiEtl"]
+    assert invoke["Resource"] == "arn:aws:states:::states:startExecution.sync:2"
+    assert states["NotifyBackfillSuccess"]["Resource"] == "arn:aws:states:::sns:publish"
+    assert states["NotifyBackfillFailure"]["Resource"] == "arn:aws:states:::sns:publish"
+    assert states["BackfillFailed"]["Type"] == "Fail"
