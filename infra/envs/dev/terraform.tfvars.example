@@ -2,3 +2,4 @@ aws_account_id    = "<12-digit-account-id>"
 aws_region        = "us-east-1"
 budget_email      = "you@example.com"
 monthly_limit_usd = 10
+# alert_email     = "you@example.com" # Optional override for ETL SNS alerts; defaults to budget_email

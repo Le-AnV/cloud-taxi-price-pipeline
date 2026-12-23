@@ -36,3 +36,15 @@ variable "monthly_limit_usd" {
   type        = number
   default     = 10
 }
+
+variable "alert_email" {
+  description = "Optional email override for Step Functions ETL SNS alerts; defaults to budget_email."
+  type        = string
+  default     = null
+}
+
+variable "enable_eventbridge_rule" {
+  description = "Whether the S3 Bronze Object Created EventBridge rule is enabled."
+  type        = bool
+  default     = true
+}
