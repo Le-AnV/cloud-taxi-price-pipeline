@@ -64,7 +64,7 @@ resource "aws_glue_job" "silver_to_gold" {
     "--job-language"                     = "python"
     "--job-bookmark-option"              = "job-bookmark-disable"
     "--datalake-formats"                 = "iceberg"
-    "--additional-python-modules"        = "PyYAML>=6.0,<7.0"
+    "--additional-python-modules"        = "PyYAML==6.0.2"
     "--extra-py-files"                   = var.taxi_etl_package_s3_uri
     "--conf"                             = local.iceberg_spark_conf
     "--TempDir"                          = "s3://${var.data_lake_bucket_name}/tmp/glue/"
