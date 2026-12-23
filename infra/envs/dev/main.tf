@@ -66,3 +66,16 @@ module "orchestration" {
   enable_eventbridge_rule  = var.enable_eventbridge_rule
   backfill_max_concurrency = var.backfill_max_concurrency
 }
+
+module "athena_bi" {
+  source = "../../modules/athena_bi"
+
+  environment                    = var.environment
+  aws_account_id                 = var.aws_account_id
+  aws_region                     = var.aws_region
+  data_lake_bucket_name          = module.data_lake.bucket_name
+  data_lake_bucket_arn           = module.data_lake.bucket_arn
+  silver_database_name           = module.glue_catalog.silver_database_name
+  gold_database_name             = module.glue_catalog.gold_database_name
+  bytes_scanned_cutoff_per_query = var.athena_bytes_scanned_cutoff
+}

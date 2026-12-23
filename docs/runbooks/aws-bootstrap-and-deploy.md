@@ -135,7 +135,14 @@ Complete these owner-side steps once `taxi-dev-etl-backfill` finishes cleanly:
    - Delete the legacy Glue crawler and old Parquet Glue jobs.
    - Archive or remove legacy bucket data only after verifying Gold parity.
 
-## 6. Safe Teardown Order
+## 6. Athena BI Workgroup (`taxi-dev-bi`)
+
+After applying the `athena_bi` module:
+- Select workgroup **`taxi-dev-bi`** in the Athena console (Engine v3, SSE-S3 results under `s3://<lake>/athena-results/`, **10 GiB** enforced per-query scan limit).
+- Run the starter saved queries (`gold_monthly_row_counts`, `silver_vs_gold_row_parity`, `silver_rejected_reason_breakdown`) to verify data parity across loaded months.
+- Attach `athena_bi_readonly_policy_arn` to any IAM user/role used by Power BI ODBC so BI access stays strictly read-only on `taxi_silver`/`taxi_gold`.
+
+## 7. Safe Teardown Order
 
 1. Empty the data-lake S3 bucket (if destroying `envs/dev`).
 2. Run `terraform destroy` in `infra/envs/dev`.

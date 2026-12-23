@@ -117,3 +117,18 @@ output "glue_failure_eventbridge_rule_name" {
   description = "Name of the EventBridge rule routing Glue job failures to SNS."
   value       = module.orchestration.glue_failure_eventbridge_rule_name
 }
+
+output "athena_bi_workgroup_name" {
+  description = "Name of the cost-bounded Athena BI workgroup."
+  value       = module.athena_bi.workgroup_name
+}
+
+output "athena_bi_results_s3_uri" {
+  description = "S3 prefix where Athena BI query results are stored."
+  value       = module.athena_bi.results_s3_uri
+}
+
+output "athena_bi_readonly_policy_arn" {
+  description = "ARN of the read-only IAM policy for BI/Power BI access."
+  value       = module.athena_bi.bi_readonly_policy_arn
+}
