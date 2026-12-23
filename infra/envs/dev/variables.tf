@@ -54,3 +54,9 @@ variable "backfill_max_concurrency" {
   type        = number
   default     = 1
 }
+
+variable "athena_bytes_scanned_cutoff" {
+  description = "Enforced per-query byte scan limit for Athena taxi-bi workgroup (default 10 GiB)."
+  type        = number
+  default     = 10737418240
+}
