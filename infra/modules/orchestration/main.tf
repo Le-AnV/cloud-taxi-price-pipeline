@@ -6,9 +6,9 @@ locals {
   asl_template_path     = "${local.repo_root}/infra/statemachine/taxi_etl.asl.json"
 }
 
+# trivy:ignore:AVD-AWS-0095 Operational alerts carry no PII; AWS-managed alias/aws/sns blocks CloudWatch Alarms and KMS CMK costs $1/mo (ADR 0002).
 resource "aws_sns_topic" "etl_alerts" {
-  name              = local.sns_topic_name
-  kms_master_key_id = "alias/aws/sns"
+  name = local.sns_topic_name
 }
 
 resource "aws_sns_topic_subscription" "etl_alerts_email" {

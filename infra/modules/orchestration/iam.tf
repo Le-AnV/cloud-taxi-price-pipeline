@@ -28,6 +28,7 @@ resource "aws_iam_role" "sfn_etl" {
   assume_role_policy = data.aws_iam_policy_document.sfn_assume_role.json
 }
 
+# trivy:ignore:AVD-AWS-0057 Step Functions vended log delivery APIs require Resource "*" per AWS documentation.
 data "aws_iam_policy_document" "sfn_etl_policy" {
   statement {
     sid    = "GlueRunSyncedJobs"
@@ -59,22 +60,6 @@ data "aws_iam_policy_document" "sfn_etl_policy" {
   }
 
   statement {
-    sid    = "KmsForAwsManagedSns"
-    effect = "Allow"
-    actions = [
-      "kms:GenerateDataKey",
-      "kms:Decrypt",
-    ]
-    resources = ["arn:aws:kms:${var.aws_region}:${var.aws_account_id}:key/*"]
-
-    condition {
-      test     = "StringEquals"
-      variable = "kms:ViaService"
-      values   = ["sns.${var.aws_region}.amazonaws.com"]
-    }
-  }
-
-  statement {
     sid    = "StepFunctionsCloudWatchLogDelivery"
     effect = "Allow"
     actions = [
@@ -83,7 +68,6 @@ data "aws_iam_policy_document" "sfn_etl_policy" {
       "logs:UpdateLogDelivery",
       "logs:DeleteLogDelivery",
       "logs:ListLogDeliveries",
-      "logs:PutLogEvents",
       "logs:PutResourcePolicy",
       "logs:DescribeResourcePolicies",
       "logs:DescribeLogGroups",
