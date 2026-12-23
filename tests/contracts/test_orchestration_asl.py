@@ -206,3 +206,8 @@ def test_backfill_asl_uses_distributed_map_and_safe_concurrency() -> None:
     assert states["NotifyBackfillSuccess"]["Resource"] == "arn:aws:states:::sns:publish"
     assert states["NotifyBackfillFailure"]["Resource"] == "arn:aws:states:::sns:publish"
     assert states["BackfillFailed"]["Type"] == "Fail"
+
+
+def test_legacy_triggers_and_v1_glue_scripts_removed() -> None:
+    assert not (REPO_ROOT / "src" / "triggers_legacy").exists()
+    assert not (REPO_ROOT / "src" / "glue").exists()

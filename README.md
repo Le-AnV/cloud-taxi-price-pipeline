@@ -195,15 +195,16 @@ cloud-taxi-price-pipeline/
 │   ├── ml/                   # Consolidated ML problem definition & serving spec
 │   └── data-dictionary.md    # Table catalog, grain, PK/FKs & canonical BI metrics
 ├── inference/                # FastAPI backend + React/Leaflet frontend (`taxi-inference`)
+├── infra/                    # Terraform modules, envs/dev & Step Functions ASL definitions
 ├── notebooks/                # Historical EDA & local prototyping notebooks
-├── scripts/                  # Developer utilities (e.g. export_openapi.py)
-├── seeds/                    # Static Gold dimension CSV seeds placeholder (Phase 3)
+├── scripts/                  # Developer & CI utilities (export_openapi, verify_bronze, validate_asl)
+├── seeds/                    # Static Gold dimension CSV seeds
 ├── sql/                      # Athena views & Iceberg mart SQL placeholder (Phase 5)
 ├── src/
-│   ├── glue/                 # Legacy Glue PySpark scripts (replaced in Phase 2)
-│   └── triggers_legacy/      # Legacy S3 Lambda triggers (removed in Phase 4)
+│   └── taxi_etl/             # Bronze→Silver & Silver→Gold Apache Iceberg PySpark ETL package
 ├── tests/
-│   └── contracts/            # Automated contract & doc-link tests (`pytest -m contract`)
+│   ├── contracts/            # Automated contract, ASL, IAM & doc-link tests (`pytest -m contract`)
+│   └── etl/                  # Unit & local PySpark/Iceberg ETL tests
 ├── CONTRIBUTING.md
 ├── pyproject.toml            # uv workspace, dependency groups, ruff & pytest config
 └── uv.lock
@@ -213,11 +214,12 @@ cloud-taxi-price-pipeline/
 
 | Stage | Location | Status |
 |---|---|---|
-| **Bronze → Silver / Silver → Gold (Legacy)** | `src/glue/etl_bronze_to_silver.py`, `src/glue/etl_silver_to_gold.py` | Replaced by `src/taxi_etl/` on Iceberg in Phases 2–3 |
-| **S3 Event Triggers (Legacy)** | `src/triggers_legacy/bronze_to_silver_trigger.py`, `src/triggers_legacy/silver_to_gold_trigger.py` | Replaced by EventBridge + Step Functions in Phase 4 |
+| **Bronze → Silver Iceberg ETL** | `src/taxi_etl/bronze_to_silver/`, `infra/modules/glue_silver_job/` | Active (Glue 5.0 + Apache Iceberg) |
+| **Silver → Gold Star Schema v2** | `src/taxi_etl/silver_to_gold/`, `seeds/`, `infra/modules/glue_gold_job/` | Active (Glue 5.0 + Iceberg `MERGE INTO`) |
+| **Event-Driven Orchestration** | `infra/statemachine/`, `infra/modules/orchestration/` | Active (EventBridge + Step Functions + SNS; legacy Lambdas retired) |
 | **Local Prototyping & Baseline ML** | `notebooks/bronze-to-silver.ipynb`, `notebooks/silver-to-gold.ipynb`, `notebooks/machine-learning.ipynb` | Historical archive (outputs preserved) |
 | **Inference API & Web UI** | `inference/backend/`, `inference/frontend/`, `inference/tests/` | Active (`uv` workspace member `taxi-inference`) |
-| **Contracts & Validation** | `contracts/`, `scripts/export_openapi.py`, `tests/contracts/` | Enforced in CI on every PR |
+| **Contracts & Validation** | `contracts/`, `scripts/`, `tests/contracts/` | Enforced in CI on every PR |
 
 ---
 

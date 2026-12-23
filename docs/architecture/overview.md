@@ -43,7 +43,7 @@ flowchart LR
 
 The repository is evolving incrementally across phases:
 
-- **Completed in code (Phases 1–4):** Terraform foundation, `src/taxi_etl/` Bronze-to-Silver & Silver-to-Gold Star Schema v2 on Apache Iceberg, EventBridge S3 trigger, Step Functions `taxi-etl` & `taxi-etl-backfill` (Distributed Map), CloudWatch/Glue failure alarms, SNS email alerts, least-privilege IAM roles, and CI validation (`terraform.yml`, `validate_asl.py`, `tests/contracts/`).
+- **Completed in code (Phases 1–4):** Terraform foundation, `src/taxi_etl/` Bronze-to-Silver & Silver-to-Gold Star Schema v2 on Apache Iceberg, EventBridge S3 trigger, Step Functions `taxi-etl` & `taxi-etl-backfill` (Distributed Map), CloudWatch/Glue failure alarms, SNS email alerts, least-privilege IAM roles, and CI validation (`terraform.yml`, `validate_asl.py`, `tests/contracts/`). Legacy `src/triggers_legacy/` (former `src/lambda/`) and `src/glue/` scripts have been retired in Phase 4 Task 4.
 - **Upcoming:** Athena workgroup, SQL views & Iceberg marts + Power BI guide (**Phase 5**), followed by ML feature parity, time-based training, MLflow & S3 model registry (**Phase 6**).
 - **Inference service (`inference/`):** Already runs FastAPI + React + OSRM with locked `uv` dependencies and unit tests. Train/serve feature skew and startup model loading are tracked for Phase 6 (see [problem-and-serving.md](../ml/problem-and-serving.md)).
 

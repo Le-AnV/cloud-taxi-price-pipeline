@@ -121,6 +121,20 @@ aws stepfunctions start-execution \
 
 CloudWatch alarms (`taxi-dev-etl-sfn-failed`, `taxi-dev-etl-backfill-sfn-failed`, and Glue failed-task alarms) plus the EventBridge rule `taxi-dev-glue-job-failure` publish failure notifications directly to the `taxi-dev-etl-alerts` SNS topic.
 
+### Cutover & Legacy Console Decommission Checklist
+
+Complete these owner-side steps once `taxi-dev-etl-backfill` finishes cleanly:
+
+1. **Reconcile row counts** across all 4 months (`2015-01`, `2016-01`, `2016-02`, `2016-03`) in Athena:
+   - Confirm `trips_clean + trips_rejected == rows_in` from each `silver/_dq_reports/*.json`.
+   - Confirm `fact_trips` count matches `trips_clean` and zero orphan FKs from `gold/_dq_reports/*.json`.
+2. **Test failure alerting**: trigger a controlled test execution with an invalid key (or temporarily lower threshold) and confirm the SNS failure email arrives.
+3. **Decommission legacy console-built resources** (non-Terraform):
+   - Remove old S3 event notification triggers on the legacy bucket (`nyc-yellow-taxi-data-lake`).
+   - Delete the 2 legacy Lambda trigger functions.
+   - Delete the legacy Glue crawler and old Parquet Glue jobs.
+   - Archive or remove legacy bucket data only after verifying Gold parity.
+
 ## 6. Safe Teardown Order
 
 1. Empty the data-lake S3 bucket (if destroying `envs/dev`).
