@@ -2,59 +2,23 @@
 
 from __future__ import annotations
 
-import re
 import uuid
 from typing import TYPE_CHECKING
 
 from taxi_etl.common.contracts import SilverContract, load_silver_contract
+from taxi_etl.common.iceberg_sql import (
+    iceberg_sql_type as _iceberg_sql_type,
+)
+from taxi_etl.common.iceberg_sql import (
+    qualify_table_name,
+    validate_sql_identifier,
+)
+from taxi_etl.common.iceberg_sql import (
+    validate_qualified_table_name as _validate_qualified_table_name,
+)
 
 if TYPE_CHECKING:
     from pyspark.sql import DataFrame, SparkSession
-
-_SQL_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-
-_ICEBERG_SQL_TYPES: dict[str, str] = {
-    "string": "STRING",
-    "int": "INT",
-    "bigint": "BIGINT",
-    "double": "DOUBLE",
-    "timestamp": "TIMESTAMP",
-    "date": "DATE",
-    "boolean": "BOOLEAN",
-}
-
-
-def validate_sql_identifier(identifier: str, label: str = "identifier") -> str:
-    """Validate a single SQL identifier (catalog, database, table, or view name)."""
-    if not isinstance(identifier, str) or not _SQL_IDENTIFIER_RE.match(identifier):
-        raise ValueError(f"Invalid SQL {label}: {identifier!r}")
-    return identifier
-
-
-def qualify_table_name(catalog_name: str, database: str, table: str) -> str:
-    """Return a validated three-part Iceberg table name (<catalog>.<db>.<table>)."""
-    cat = validate_sql_identifier(catalog_name, label="catalog_name")
-    db = validate_sql_identifier(database, label="database")
-    tbl = validate_sql_identifier(table, label="table")
-    return f"{cat}.{db}.{tbl}"
-
-
-def _validate_qualified_table_name(full_table_name: str) -> str:
-    parts = full_table_name.split(".")
-    if len(parts) not in (2, 3):
-        raise ValueError(
-            f"Expected <db>.<table> or <catalog>.<db>.<table>, got: {full_table_name!r}"
-        )
-    for part in parts:
-        validate_sql_identifier(part, label="table_name_part")
-    return full_table_name
-
-
-def _iceberg_sql_type(type_name: str) -> str:
-    try:
-        return _ICEBERG_SQL_TYPES[type_name.lower()]
-    except KeyError as exc:
-        raise ValueError(f"Unsupported Iceberg SQL type: {type_name!r}") from exc
 
 
 def build_create_clean_table_sql(

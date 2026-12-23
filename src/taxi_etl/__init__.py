@@ -2,4 +2,4 @@
 
 from __future__ import annotations
 
-__all__ = ["bronze_to_silver", "common"]
+__all__ = ["bronze_to_silver", "common", "silver_to_gold"]

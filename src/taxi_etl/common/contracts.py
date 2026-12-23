@@ -234,3 +234,127 @@ def load_silver_contract(
         clean_partition_by=tuple(tables["trips_clean"]["partition_by"]),
         rejected_partition_by=tuple(tables["trips_rejected"]["partition_by"]),
     )
+
+
+@dataclass(frozen=True)
+class GoldColumnSpec:
+    """Column specification from the Gold Star Schema v2 contract."""
+
+    name: str
+    data_type: str
+    nullable: bool
+
+
+@dataclass(frozen=True)
+class GoldForeignKeySpec:
+    """Foreign-key relationship from fact_trips to a Gold dimension."""
+
+    column: str
+    references_table: str
+    references_column: str
+
+
+@dataclass(frozen=True)
+class GoldDimensionSpec:
+    """Dimension table specification from the Gold Star Schema v2 contract."""
+
+    name: str
+    primary_key: str
+    columns: tuple[GoldColumnSpec, ...]
+    seed_source: str | None = None
+    expected_rows: int | None = None
+    grid_resolution_meters: int | None = None
+
+    def column_names(self) -> tuple[str, ...]:
+        """Return ordered column names for this dimension."""
+        return tuple(col.name for col in self.columns)
+
+
+@dataclass(frozen=True)
+class GoldContract:
+    """Parsed Gold Star Schema v2 Iceberg contract."""
+
+    contract_id: str
+    version: str
+    table_format: str
+    database: str
+    unknown_member_key: int
+    fact_partition_by: tuple[str, ...]
+    fact_primary_key: tuple[str, ...]
+    trip_id_hash_algorithm: str
+    trip_id_hash_inputs: tuple[str, ...]
+    prohibited_columns: tuple[str, ...]
+    fact_columns: tuple[GoldColumnSpec, ...]
+    foreign_keys: tuple[GoldForeignKeySpec, ...]
+    dimensions: dict[str, GoldDimensionSpec]
+
+    def fact_column_names(self) -> tuple[str, ...]:
+        """Return fact_trips column names in contract order."""
+        return tuple(col.name for col in self.fact_columns)
+
+    def fact_column_types(self) -> dict[str, str]:
+        """Map fact_trips column names to contract type strings."""
+        return {col.name: col.data_type for col in self.fact_columns}
+
+
+def load_gold_contract(
+    path: Path | None = None,
+    contracts_dir: Path | None = None,
+) -> GoldContract:
+    """Load the Gold Star Schema v2 Iceberg contract."""
+    raw = _load_contract_yaml(
+        "gold",
+        "star_schema_v2.yaml",
+        path=path,
+        contracts_dir=contracts_dir,
+    )
+    fact = raw["fact_trips"]
+    fact_columns = tuple(
+        GoldColumnSpec(
+            name=col["name"],
+            data_type=col["type"],
+            nullable=bool(col.get("nullable", True)),
+        )
+        for col in fact["columns"]
+    )
+    foreign_keys = tuple(
+        GoldForeignKeySpec(
+            column=fk["column"],
+            references_table=fk["references_table"],
+            references_column=fk["references_column"],
+        )
+        for fk in fact["foreign_keys"]
+    )
+    dimensions: dict[str, GoldDimensionSpec] = {}
+    for dim_name, dim_raw in raw["dimensions"].items():
+        dim_cols = tuple(
+            GoldColumnSpec(
+                name=col["name"],
+                data_type=col["type"],
+                nullable=bool(col.get("nullable", True)),
+            )
+            for col in dim_raw["columns"]
+        )
+        dimensions[dim_name] = GoldDimensionSpec(
+            name=dim_name,
+            primary_key=dim_raw["primary_key"],
+            columns=dim_cols,
+            seed_source=dim_raw.get("seed_source"),
+            expected_rows=dim_raw.get("expected_rows"),
+            grid_resolution_meters=dim_raw.get("grid_resolution_meters"),
+        )
+    return GoldContract(
+        contract_id=raw["contract_id"],
+        version=str(raw["version"]),
+        table_format=raw["table_format"],
+        database=raw["database"],
+        unknown_member_key=int(raw["unknown_member_key"]),
+        fact_partition_by=tuple(fact["partition_by"]),
+        fact_primary_key=tuple(fact["primary_key"]),
+        trip_id_hash_algorithm=fact["trip_id_hash"]["algorithm"],
+        trip_id_hash_inputs=tuple(fact["trip_id_hash"]["inputs"]),
+        prohibited_columns=tuple(fact["prohibited_columns"]),
+        fact_columns=fact_columns,
+        foreign_keys=foreign_keys,
+        dimensions=dimensions,
+    )

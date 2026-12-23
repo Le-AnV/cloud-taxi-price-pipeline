@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 
 from taxi_etl.common.contracts import (
     BronzeContract,
+    GoldContract,
     SilverContract,
     load_bronze_contract,
+    load_gold_contract,
     load_silver_contract,
 )
 
@@ -128,3 +130,56 @@ def build_silver_rejected_schema(
         for col in silver.rejected_additional_columns
     )
     return StructType(fields)
+
+
+def gold_fact_column_names(contract: GoldContract | None = None) -> tuple[str, ...]:
+    """Return Gold fact_trips column names in contract order."""
+    gold = contract or load_gold_contract()
+    return gold.fact_column_names()
+
+
+def gold_dimension_column_names(
+    dim_name: str,
+    contract: GoldContract | None = None,
+) -> tuple[str, ...]:
+    """Return ordered column names for a named Gold dimension table."""
+    gold = contract or load_gold_contract()
+    return gold.dimensions[dim_name].column_names()
+
+
+def build_gold_fact_schema(contract: GoldContract | None = None) -> StructType:
+    """Build the explicit PySpark StructType for taxi_gold.fact_trips."""
+    from pyspark.sql.types import StructField, StructType
+
+    gold = contract or load_gold_contract()
+    return StructType(
+        [
+            StructField(
+                name=col.name,
+                dataType=_spark_type_for(col.data_type),
+                nullable=col.nullable,
+            )
+            for col in gold.fact_columns
+        ]
+    )
+
+
+def build_gold_dimension_schema(
+    dim_name: str,
+    contract: GoldContract | None = None,
+) -> StructType:
+    """Build the explicit PySpark StructType for a named Gold dimension table."""
+    from pyspark.sql.types import StructField, StructType
+
+    gold = contract or load_gold_contract()
+    dim = gold.dimensions[dim_name]
+    return StructType(
+        [
+            StructField(
+                name=col.name,
+                dataType=_spark_type_for(col.data_type),
+                nullable=col.nullable,
+            )
+            for col in dim.columns
+        ]
+    )
