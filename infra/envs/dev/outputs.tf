@@ -67,3 +67,28 @@ output "gold_glue_log_group_name" {
   description = "CloudWatch log group name for the Silver-to-Gold Glue job."
   value       = module.glue_gold_job.log_group_name
 }
+
+output "etl_state_machine_name" {
+  description = "Name of the taxi-etl Step Functions state machine."
+  value       = module.orchestration.state_machine_name
+}
+
+output "etl_state_machine_arn" {
+  description = "ARN of the taxi-etl Step Functions state machine."
+  value       = module.orchestration.state_machine_arn
+}
+
+output "etl_alerts_topic_arn" {
+  description = "ARN of the SNS topic for ETL success/failure alerts."
+  value       = module.orchestration.sns_topic_arn
+}
+
+output "bronze_ingest_eventbridge_rule_name" {
+  description = "Name of the EventBridge rule triggering taxi-etl from S3 Bronze."
+  value       = module.orchestration.eventbridge_rule_name
+}
+
+output "etl_state_machine_log_group_name" {
+  description = "CloudWatch log group name for the taxi-etl state machine."
+  value       = module.orchestration.log_group_name
+}

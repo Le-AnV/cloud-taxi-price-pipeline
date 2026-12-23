@@ -84,7 +84,31 @@ aws glue start-job-run \
 aws s3 cp "s3://${LAKE_BUCKET}/gold/_dq_reports/gold-backfill-001.json" -
 ```
 
-## 5. Safe Teardown Order
+## 5. Event-Driven Orchestration (`taxi-dev-etl` Step Functions)
+
+After applying the `orchestration` module:
+
+1. **Confirm the SNS email subscription** (`taxi-dev-etl-alerts`) in the inbox configured by `alert_email` (defaults to `budget_email`) so success/failure alerts are delivered.
+2. **Test the state machine** directly (without re-uploading a multi-GB CSV):
+
+```bash
+SFN_ARN="$(terraform -chdir=infra/envs/dev output -raw etl_state_machine_arn)"
+
+aws stepfunctions start-execution \
+  --state-machine-arn "$SFN_ARN" \
+  --name "smoke-2016-02-001" \
+  --input "{
+    \"bucket\": \"${LAKE_BUCKET}\",
+    \"key\": \"bronze/yellow_tripdata/year=2016/month=02/yellow_tripdata_2016-02.csv\",
+    \"size\": 1954892104,
+    \"etag\": \"manual-smoke-test\",
+    \"event_time\": \"2026-12-23T14:00:00Z\"
+  }"
+```
+
+Uploading a new `.csv` or `.parquet` object under `bronze/yellow_tripdata/` automatically triggers the EventBridge rule (`taxi-dev-bronze-ingest`) and runs `ParseEvent → BronzeToSilver → ReadDQReport → DataQualityGate → SilverToGold → SNS`.
+
+## 6. Safe Teardown Order
 
 1. Empty the data-lake S3 bucket (if destroying `envs/dev`).
 2. Run `terraform destroy` in `infra/envs/dev`.

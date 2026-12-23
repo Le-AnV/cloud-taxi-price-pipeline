@@ -1,0 +1,195 @@
+{
+  "Comment": "End-to-end Bronze -> Silver -> DQ Gate -> Gold NYC Yellow Taxi ETL state machine",
+  "StartAt": "ParseEvent",
+  "States": {
+    "ParseEvent": {
+      "Type": "Pass",
+      "Comment": "Derive S3 URI, year/month partition, batch_id, and report keys without Lambda.",
+      "Parameters": {
+        "bucket.$": "$.bucket",
+        "key.$": "$.key",
+        "input_path.$": "States.Format('s3://{}/{}', $.bucket, $.key)",
+        "year.$": "States.ArrayGetItem(States.StringSplit(States.ArrayGetItem(States.StringSplit($.key, '/'), 2), '='), 1)",
+        "month.$": "States.ArrayGetItem(States.StringSplit(States.ArrayGetItem(States.StringSplit($.key, '/'), 3), '='), 1)",
+        "batch_month.$": "States.Format('{}-{}', States.ArrayGetItem(States.StringSplit(States.ArrayGetItem(States.StringSplit($.key, '/'), 2), '='), 1), States.ArrayGetItem(States.StringSplit(States.ArrayGetItem(States.StringSplit($.key, '/'), 3), '='), 1))",
+        "batch_id.$": "$$.Execution.Name",
+        "dq_report_key.$": "States.Format('silver/_dq_reports/{}.json', $$.Execution.Name)",
+        "reconciliation_report_key.$": "States.Format('gold/_dq_reports/{}.json', $$.Execution.Name)"
+      },
+      "ResultPath": "$.parsed",
+      "Next": "BronzeToSilver"
+    },
+    "BronzeToSilver": {
+      "Type": "Task",
+      "Comment": "Run Glue 5.0 Bronze-to-Silver Iceberg job synchronously with retry for concurrent runs.",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "${silver_glue_job_name}",
+        "Arguments": {
+          "--INPUT_PATH.$": "$.parsed.input_path",
+          "--BATCH_ID.$": "$.parsed.batch_id"
+        }
+      },
+      "ResultPath": "$.silver_run",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Glue.ConcurrentRunsExceededException"
+          ],
+          "IntervalSeconds": 60,
+          "MaxAttempts": 6,
+          "BackoffRate": 1.5,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": [
+            "Glue.AWSGlueException",
+            "Glue.InternalServiceException",
+            "States.Timeout"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "NotifyFailure"
+        }
+      ],
+      "Next": "ReadDQReport"
+    },
+    "ReadDQReport": {
+      "Type": "Task",
+      "Comment": "Read the JSON data-quality report emitted by the Silver Glue job.",
+      "Resource": "arn:aws:states:::aws-sdk:s3:getObject",
+      "Parameters": {
+        "Bucket.$": "$.parsed.bucket",
+        "Key.$": "$.parsed.dq_report_key"
+      },
+      "ResultSelector": {
+        "report.$": "States.StringToJson($.Body)"
+      },
+      "ResultPath": "$.dq",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "S3.SdkClientException",
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "NotifyFailure"
+        }
+      ],
+      "Next": "DataQualityGate"
+    },
+    "DataQualityGate": {
+      "Type": "Choice",
+      "Comment": "Proceed to Gold only when the Silver DQ report passed the threshold check.",
+      "Choices": [
+        {
+          "Variable": "$.dq.report.passed",
+          "BooleanEquals": true,
+          "Next": "SilverToGold"
+        }
+      ],
+      "Default": "RecordDQFailure"
+    },
+    "RecordDQFailure": {
+      "Type": "Pass",
+      "Parameters": {
+        "Error": "DataQualityGateFailed",
+        "Cause.$": "States.Format('Silver DQ gate failed for batch {} (rejected_ratio={}, max_rejected_ratio={}, rows_clean={}, rows_rejected={})', $.parsed.batch_id, $.dq.report.rejected_ratio, $.dq.report.max_rejected_ratio, $.dq.report.rows_clean, $.dq.report.rows_rejected)"
+      },
+      "ResultPath": "$.error",
+      "Next": "NotifyFailure"
+    },
+    "SilverToGold": {
+      "Type": "Task",
+      "Comment": "Run Glue 5.0 Silver-to-Gold Star Schema v2 Iceberg job synchronously for the parsed month.",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "${gold_glue_job_name}",
+        "Arguments": {
+          "--BATCH_MONTHS.$": "$.parsed.batch_month",
+          "--BATCH_ID.$": "$.parsed.batch_id"
+        }
+      },
+      "ResultPath": "$.gold_run",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Glue.ConcurrentRunsExceededException"
+          ],
+          "IntervalSeconds": 60,
+          "MaxAttempts": 6,
+          "BackoffRate": 1.5,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": [
+            "Glue.AWSGlueException",
+            "Glue.InternalServiceException",
+            "States.Timeout"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "NotifyFailure"
+        }
+      ],
+      "Next": "NotifySuccess"
+    },
+    "NotifySuccess": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${sns_topic_arn}",
+        "Subject.$": "States.Format('[taxi-etl] SUCCEEDED: {}', $.parsed.batch_month)",
+        "Message.$": "States.Format('Taxi ETL pipeline succeeded.\nBatch ID: {}\nBatch Month: {}\nInput: {}\nSilver clean rows: {} (rejected: {}, ratio: {})\nGold reconciliation report: s3://{}/{}', $.parsed.batch_id, $.parsed.batch_month, $.parsed.input_path, $.dq.report.rows_clean, $.dq.report.rows_rejected, $.dq.report.rejected_ratio, $.parsed.bucket, $.parsed.reconciliation_report_key)"
+      },
+      "ResultPath": "$.notification",
+      "End": true
+    },
+    "NotifyFailure": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${sns_topic_arn}",
+        "Subject": "[taxi-etl] Pipeline Execution FAILED",
+        "Message.$": "States.Format('Taxi ETL pipeline failed.\nExecution: {}\nError: {}\nCause: {}', $$.Execution.Id, $.error.Error, $.error.Cause)"
+      },
+      "ResultPath": "$.notification",
+      "Next": "PipelineFailed"
+    },
+    "PipelineFailed": {
+      "Type": "Fail",
+      "Error": "TaxiEtlPipelineFailed",
+      "Cause": "Pipeline execution failed during Silver, DataQualityGate, or Gold; inspect SNS alert and Step Functions execution history."
+    }
+  }
+}

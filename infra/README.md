@@ -15,4 +15,6 @@ See [docs/runbooks/aws-bootstrap-and-deploy.md](../docs/runbooks/aws-bootstrap-a
 | `modules/iam_glue/` | Least-privilege IAM role `taxi-<env>-glue-etl` for Glue ETL jobs |
 | `modules/glue_silver_job/` | Glue 5.0 Bronze-to-Silver Iceberg job, packaged `taxi_etl.zip` & entrypoint script in `scripts/`, CloudWatch log group |
 | `modules/glue_gold_job/` | Glue 5.0 Silver-to-Gold Star Schema v2 Iceberg job, static CSV seeds in `reference/`, CloudWatch log group |
+| `modules/orchestration/` | EventBridge S3 Bronze rule, Step Functions `taxi-etl` state machine, SNS email alerts & least-privilege IAM roles |
 | `modules/budget/` | Monthly AWS Budgets cost alert ($10/month default) |
+| `statemachine/taxi_etl.asl.json` | Standard Step Functions ASL template (`ParseEvent` → Silver `.sync` → DQ Gate → Gold `.sync` → SNS) |
