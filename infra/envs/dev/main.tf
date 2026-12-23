@@ -38,3 +38,14 @@ module "glue_silver_job" {
   glue_role_arn         = module.iam_glue.role_arn
   silver_database_name  = module.glue_catalog.silver_database_name
 }
+
+module "glue_gold_job" {
+  source = "../../modules/glue_gold_job"
+
+  environment             = var.environment
+  data_lake_bucket_name   = module.data_lake.bucket_name
+  glue_role_arn           = module.iam_glue.role_arn
+  taxi_etl_package_s3_uri = module.glue_silver_job.package_s3_uri
+  silver_database_name    = module.glue_catalog.silver_database_name
+  gold_database_name      = module.glue_catalog.gold_database_name
+}

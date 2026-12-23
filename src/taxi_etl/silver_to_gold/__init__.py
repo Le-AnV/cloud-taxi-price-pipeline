@@ -52,6 +52,13 @@ from taxi_etl.silver_to_gold.location import (
     compute_location_key,
     location_key_expr,
 )
+from taxi_etl.silver_to_gold.reconciliation import (
+    GoldReconciliationReport,
+    count_orphan_foreign_keys,
+    evaluate_reconciliation,
+    format_reconciliation_failure,
+    run_gold_reconciliation,
+)
 
 __all__ = [
     "DEFAULT_DATE_END",
@@ -66,6 +73,7 @@ __all__ = [
     "NYC_LON_MIN",
     "RUSH_HOUR_24_VALUES",
     "STATIC_SEED_TABLES",
+    "GoldReconciliationReport",
     "build_create_dimension_table_sql",
     "build_create_fact_table_sql",
     "build_dim_date_df",
@@ -79,9 +87,12 @@ __all__ = [
     "compute_grid_center",
     "compute_location_key",
     "compute_trip_id_python",
+    "count_orphan_foreign_keys",
     "ensure_gold_dimension_tables",
     "ensure_gold_tables",
+    "evaluate_reconciliation",
     "filter_silver_by_batch_months",
+    "format_reconciliation_failure",
     "load_static_seed_df",
     "location_key_expr",
     "main",
@@ -89,6 +100,7 @@ __all__ = [
     "merge_gold_dimension",
     "parse_batch_months",
     "parse_seed_csv_rows",
+    "run_gold_reconciliation",
     "run_silver_to_gold",
     "seed_static_and_calendar_dimensions",
     "time_of_day_bucket",

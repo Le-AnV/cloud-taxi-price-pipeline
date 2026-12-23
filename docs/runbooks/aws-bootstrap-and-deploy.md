@@ -67,7 +67,24 @@ Inspect the emitted DQ report JSON (conforming to [glue_job_dq_report.schema.jso
 aws s3 cp "s3://${LAKE_BUCKET}/silver/_dq_reports/2016-02-run-001.json" -
 ```
 
-## 4. Safe Teardown Order
+## 4. Run the Silver → Gold Glue 5.0 Job & Inspect Reconciliation
+
+After Silver has loaded target months, run `taxi-dev-silver-to-gold` (loads static seed dims from `reference/`, builds `dim_date`/`dim_time`/`dim_location`, merges `fact_trips`, and asserts zero orphan FKs + count/amount parity):
+
+```bash
+GOLD_JOB_NAME="$(terraform -chdir=infra/envs/dev output -raw gold_glue_job_name)"
+
+aws glue start-job-run \
+  --job-name "$GOLD_JOB_NAME" \
+  --arguments '{
+    "--BATCH_MONTHS": "2015-01,2016-01,2016-02,2016-03",
+    "--BATCH_ID": "gold-backfill-001"
+  }'
+
+aws s3 cp "s3://${LAKE_BUCKET}/gold/_dq_reports/gold-backfill-001.json" -
+```
+
+## 5. Safe Teardown Order
 
 1. Empty the data-lake S3 bucket (if destroying `envs/dev`).
 2. Run `terraform destroy` in `infra/envs/dev`.
