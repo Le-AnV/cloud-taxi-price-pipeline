@@ -91,7 +91,7 @@
                 "bucket": "${data_lake_bucket_name}",
                 "key.$": "$.Key",
                 "size.$": "$.Size",
-                "etag.$": "$.ETag",
+                "etag.$": "$.Etag",
                 "event_time.$": "$$.Execution.StartTime"
               }
             },
