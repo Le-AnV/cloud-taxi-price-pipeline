@@ -32,9 +32,28 @@ Processing multi-million-row NYC TLC Yellow Taxi trip datasets (`11,382,048` row
 
 ## Architecture
 
-![AWS Serverless Data Pipeline Architecture](docs/assets/aws_data_pipeline_architecture.png)
+```mermaid
+flowchart LR
+    S3B[("S3 Bronze<br/>raw CSV/Parquet")] -- "Object Created" --> EB["EventBridge Rule<br/>taxi-dev-bronze-ingest"]
+    EB --> SFN
 
-*End-to-end AWS serverless Medallion data pipeline (S3, AWS Glue PySpark, Glue Data Catalog, Athena, Power BI, and ML consumption). See [docs/architecture/overview.md](docs/architecture/overview.md) for the target Step Functions + Apache Iceberg Lakehouse architecture and current-vs-target transition status.*
+    subgraph SFN["Step Functions: taxi-etl (Standard)"]
+        direction TB
+        P["ParseEvent<br/>(ASL intrinsics)"] --> G1["Glue 5.0: BronzeToSilver<br/>(.sync + Retry/Catch)"]
+        G1 --> R["ReadDQReport<br/>(S3 getObject)"]
+        R --> DQ{"DataQualityGate<br/>(passed == true?)"}
+        DQ -- yes --> G2["Glue 5.0: SilverToGold<br/>(.sync + BATCH_MONTHS)"]
+        DQ -- no --> FAIL["NotifyFailure (SNS)<br/>→ PipelineFailed"]
+        G2 --> OK["NotifySuccess (SNS)"]
+    end
+
+    BF["Backfill State Machine<br/>(Distributed Map, Max=1)"] -. "reprocess" .-> SFN
+    G1 --> SI[("Silver Iceberg<br/>trips_clean + trips_rejected")]
+    G2 --> GI[("Gold Iceberg<br/>Star Schema v2")]
+    SFN -. "ExecutionsFailed / Glue state" .-> CW["CloudWatch Alarms<br/>& SNS Alerts"]
+```
+
+*Terraform-managed event-driven orchestration (`infra/modules/orchestration/`, `infra/statemachine/`). Zero Lambda triggers — see [docs/architecture/overview.md](docs/architecture/overview.md) and [ADR 0004](docs/architecture/adr/0004-step-functions-over-lambda.md). For the historical v1 diagram, see [docs/assets/aws_data_pipeline_architecture.png](docs/assets/aws_data_pipeline_architecture.png).*
 
 ### Gold Layer Star Schema
 

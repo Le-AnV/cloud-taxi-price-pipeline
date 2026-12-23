@@ -41,9 +41,10 @@ flowchart LR
 
 ## Current vs. Target Transition
 
-The repository is evolving incrementally across phases without breaking existing artifacts:
+The repository is evolving incrementally across phases:
 
-- **Legacy code retained during Phase 1:** `src/glue/` (Parquet Glue scripts) and `src/triggers_legacy/` (renamed from `src/lambda/` to avoid Python keyword collisions) remain untouched until Phase 2 (`src/taxi_etl/`) and Phase 4 (Step Functions cutover) replace them.
+- **Completed in code (Phases 1–4):** Terraform foundation, `src/taxi_etl/` Bronze-to-Silver & Silver-to-Gold Star Schema v2 on Apache Iceberg, EventBridge S3 trigger, Step Functions `taxi-etl` & `taxi-etl-backfill` (Distributed Map), CloudWatch/Glue failure alarms, SNS email alerts, least-privilege IAM roles, and CI validation (`terraform.yml`, `validate_asl.py`, `tests/contracts/`).
+- **Upcoming:** Athena workgroup, SQL views & Iceberg marts + Power BI guide (**Phase 5**), followed by ML feature parity, time-based training, MLflow & S3 model registry (**Phase 6**).
 - **Inference service (`inference/`):** Already runs FastAPI + React + OSRM with locked `uv` dependencies and unit tests. Train/serve feature skew and startup model loading are tracked for Phase 6 (see [problem-and-serving.md](../ml/problem-and-serving.md)).
 
 ## Security & Free-Tier Cost Guardrails
