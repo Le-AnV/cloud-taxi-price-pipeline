@@ -48,3 +48,9 @@ variable "enable_eventbridge_rule" {
   type        = bool
   default     = true
 }
+
+variable "backfill_max_concurrency" {
+  description = "Maximum concurrent executions in the Distributed Map backfill state machine (1-2)."
+  type        = number
+  default     = 1
+}

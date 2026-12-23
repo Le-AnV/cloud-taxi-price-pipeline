@@ -53,15 +53,16 @@ module "glue_gold_job" {
 module "orchestration" {
   source = "../../modules/orchestration"
 
-  environment             = var.environment
-  aws_account_id          = var.aws_account_id
-  aws_region              = var.aws_region
-  data_lake_bucket_name   = module.data_lake.bucket_name
-  data_lake_bucket_arn    = module.data_lake.bucket_arn
-  silver_glue_job_name    = module.glue_silver_job.job_name
-  silver_glue_job_arn     = module.glue_silver_job.job_arn
-  gold_glue_job_name      = module.glue_gold_job.job_name
-  gold_glue_job_arn       = module.glue_gold_job.job_arn
-  alert_email             = coalesce(var.alert_email, var.budget_email)
-  enable_eventbridge_rule = var.enable_eventbridge_rule
+  environment              = var.environment
+  aws_account_id           = var.aws_account_id
+  aws_region               = var.aws_region
+  data_lake_bucket_name    = module.data_lake.bucket_name
+  data_lake_bucket_arn     = module.data_lake.bucket_arn
+  silver_glue_job_name     = module.glue_silver_job.job_name
+  silver_glue_job_arn      = module.glue_silver_job.job_arn
+  gold_glue_job_name       = module.glue_gold_job.job_name
+  gold_glue_job_arn        = module.glue_gold_job.job_arn
+  alert_email              = coalesce(var.alert_email, var.budget_email)
+  enable_eventbridge_rule  = var.enable_eventbridge_rule
+  backfill_max_concurrency = var.backfill_max_concurrency
 }
