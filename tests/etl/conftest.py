@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import os
+import sys
 from collections.abc import Generator
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -34,6 +36,9 @@ def spark(
         pytest.skip(
             "pyspark is not installed; run with `uv run --group etl pytest -m spark`"
         )
+
+    os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
+    os.environ.setdefault("PYSPARK_DRIVER_PYTHON", sys.executable)
 
     from taxi_etl.common.spark import create_spark_session
 
