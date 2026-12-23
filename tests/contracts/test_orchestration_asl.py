@@ -1,0 +1,149 @@
+"""Contract tests for Step Functions ASL and EventBridge input transformer."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections import deque
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import pytest
+
+pytestmark = pytest.mark.contract
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ASL_PATH = REPO_ROOT / "infra" / "statemachine" / "taxi_etl.asl.json"
+ORCHESTRATION_TF_PATH = REPO_ROOT / "infra" / "modules" / "orchestration" / "main.tf"
+S3_EVENT_SCHEMA_PATH = (
+    REPO_ROOT / "contracts" / "events" / "s3_ingest_event.schema.json"
+)
+
+
+def _render_asl() -> dict[str, Any]:
+    raw = ASL_PATH.read_text(encoding="utf-8")
+    rendered = (
+        raw.replace("${silver_glue_job_name}", "taxi-dev-bronze-to-silver")
+        .replace("${gold_glue_job_name}", "taxi-dev-silver-to-gold")
+        .replace(
+            "${sns_topic_arn}",
+            "arn:aws:sns:us-east-1:123456789012:taxi-dev-etl-alerts",
+        )
+    )
+    return json.loads(rendered)
+
+
+def _outgoing_targets(state: dict[str, Any]) -> set[str]:
+    targets: set[str] = set()
+    if "Next" in state:
+        targets.add(state["Next"])
+    if "Default" in state:
+        targets.add(state["Default"])
+    for choice in state.get("Choices", []):
+        if "Next" in choice:
+            targets.add(choice["Next"])
+    for catcher in state.get("Catch", []):
+        if "Next" in catcher:
+            targets.add(catcher["Next"])
+    return targets
+
+
+def test_taxi_etl_asl_template_renders_valid_state_machine() -> None:
+    asl = _render_asl()
+    states = asl["States"]
+    start_at = asl["StartAt"]
+
+    assert start_at == "ParseEvent"
+    assert start_at in states
+
+    for name, state in states.items():
+        for target in _outgoing_targets(state):
+            assert target in states, f"State {name!r} targets missing state {target!r}"
+
+    # Every state must be reachable from StartAt
+    visited: set[str] = set()
+    queue = deque([start_at])
+    while queue:
+        current = queue.popleft()
+        if current in visited:
+            continue
+        visited.add(current)
+        queue.extend(_outgoing_targets(states[current]))
+    assert visited == set(states.keys()), (
+        f"Unreachable states: {sorted(set(states.keys()) - visited)}"
+    )
+
+    assert any(s.get("End") is True for s in states.values())
+    assert any(s.get("Type") == "Fail" for s in states.values())
+
+
+def test_taxi_etl_asl_enforces_sync_glue_retry_catch_and_dq_gate() -> None:
+    states = _render_asl()["States"]
+
+    silver = states["BronzeToSilver"]
+    gold = states["SilverToGold"]
+
+    for job_state in (silver, gold):
+        assert job_state["Resource"] == "arn:aws:states:::glue:startJobRun.sync"
+        retried_errors = {
+            err for rule in job_state["Retry"] for err in rule["ErrorEquals"]
+        }
+        assert "Glue.ConcurrentRunsExceededException" in retried_errors
+        assert any(
+            c["ErrorEquals"] == ["States.ALL"] and c["Next"] == "NotifyFailure"
+            for c in job_state["Catch"]
+        )
+
+    assert silver["Parameters"]["Arguments"]["--INPUT_PATH.$"] == "$.parsed.input_path"
+    assert silver["Parameters"]["Arguments"]["--BATCH_ID.$"] == "$.parsed.batch_id"
+    assert gold["Parameters"]["Arguments"]["--BATCH_MONTHS.$"] == "$.parsed.batch_month"
+    assert gold["Parameters"]["Arguments"]["--BATCH_ID.$"] == "$.parsed.batch_id"
+
+    read_dq = states["ReadDQReport"]
+    assert read_dq["Resource"] == "arn:aws:states:::aws-sdk:s3:getObject"
+
+    gate = states["DataQualityGate"]
+    assert gate["Type"] == "Choice"
+    assert gate["Choices"][0]["Variable"] == "$.dq.report.passed"
+    assert gate["Choices"][0]["BooleanEquals"] is True
+    assert gate["Choices"][0]["Next"] == "SilverToGold"
+    assert gate["Default"] == "RecordDQFailure"
+    assert states["RecordDQFailure"]["Next"] == "NotifyFailure"
+
+    assert states["NotifySuccess"]["Resource"] == "arn:aws:states:::sns:publish"
+    assert states["NotifySuccess"]["End"] is True
+    assert states["NotifyFailure"]["Resource"] == "arn:aws:states:::sns:publish"
+    assert states["NotifyFailure"]["Next"] == "PipelineFailed"
+    assert states["PipelineFailed"]["Type"] == "Fail"
+
+
+def test_eventbridge_input_transformer_conforms_to_s3_ingest_event_contract() -> None:
+    tf_text = ORCHESTRATION_TF_PATH.read_text(encoding="utf-8")
+    match = re.search(
+        r"input_template\s*=\s*<<EOT\s*\n(.*?)\nEOT",
+        tf_text,
+        re.DOTALL,
+    )
+    assert match is not None, "Could not find input_template heredoc in main.tf"
+
+    template = match.group(1).strip()
+    rendered_event = (
+        template.replace("<bucket>", "taxi-dev-lake-123456789012")
+        .replace(
+            "<key>",
+            "bronze/yellow_tripdata/year=2016/month=02/yellow_tripdata_2016-02.csv",
+        )
+        .replace("<size>", "1954892104")
+        .replace("<etag>", "d41d8cd98f00b204e9800998ecf8427e")
+        .replace("<event_time>", "2026-12-23T14:00:00Z")
+    )
+    payload = json.loads(rendered_event)
+
+    schema = json.loads(S3_EVENT_SCHEMA_PATH.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(
+        schema,
+        format_checker=jsonschema.FormatChecker(),
+    )
+    validator.validate(payload)
+    assert isinstance(payload["size"], int)
