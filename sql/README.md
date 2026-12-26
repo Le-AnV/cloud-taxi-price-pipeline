@@ -1,12 +1,39 @@
 # Analytics SQL (Athena & Marts)
 
-This directory will hold versioned Amazon Athena DDL/DML for analytics views and Iceberg data marts introduced in **Phase 5**:
+Versioned Amazon Athena Engine v3 DDL and DML for analytics views and Apache Iceberg data marts (**Phase 5**). All queries follow the canonical metric definitions in [docs/data-dictionary.md](../docs/data-dictionary.md) (weekday-only `is_rush_hour`, additive-safe `SUM(fare)/SUM(distance)`, and credit-card-only `tip_percentage`).
 
-- `sql/athena/vw_trip_enriched.sql`
-- `sql/athena/mart_daily_kpi.sql`
-- `sql/athena/mart_hourly_demand.sql`
-- `sql/athena/mart_payment_mix.sql`
-- `sql/athena/mart_rate_code_mix.sql`
-- `sql/athena/mart_ml_trip_features.sql` (Phase 6)
+## File Inventory
 
-All queries follow the canonical metric definitions in [docs/data-dictionary.md](../docs/data-dictionary.md).
+| Path | Purpose |
+|---|---|
+| `sql/athena/vw_trip_enriched.sql` | Star-join view of `taxi_gold.fact_trips` + all 6 Star Schema v2 dimensions (excludes row-level non-additive ratios) |
+| `sql/athena/ddl/mart_daily_kpi.sql` | Iceberg DDL for daily KPI summary (`year_month` partitioned) |
+| `sql/athena/ddl/mart_hourly_demand.sql` | Iceberg DDL for `day_of_week × hour × is_rush_hour × grid` demand (`year_month` partitioned) |
+| `sql/athena/ddl/mart_payment_mix.sql` | Iceberg DDL for payment type × rush-hour mix (`year_month` partitioned) |
+| `sql/athena/ddl/mart_rate_code_mix.sql` | Iceberg DDL for rate code × rush-hour mix (`year_month` partitioned) |
+| `sql/athena/mart_daily_kpi.sql` | Parameterized monthly `INSERT INTO` refresh with partition-pruning `pickup_datetime` range filter |
+| `sql/athena/mart_hourly_demand.sql` | Parameterized monthly `INSERT INTO` refresh with partition-pruning `pickup_datetime` range filter |
+| `sql/athena/mart_payment_mix.sql` | Parameterized monthly `INSERT INTO` refresh with partition-pruning `pickup_datetime` range filter |
+| `sql/athena/mart_rate_code_mix.sql` | Parameterized monthly `INSERT INTO` refresh with partition-pruning `pickup_datetime` range filter |
+| `sql/athena/mart_ml_trip_features.sql` | Planned ML feature mart (**Phase 6**) |
+
+## Usage (`scripts/run_athena_marts.py`)
+
+Run against the cost-bounded `taxi-dev-bi` workgroup (enforced 10 GiB per-query scan limit):
+
+```bash
+# Bootstrap view + Iceberg mart tables, populate all 4 months, and reconcile against fact_trips
+uv run --group etl python scripts/run_athena_marts.py \
+  --bucket <data-lake-bucket> \
+  --bootstrap \
+  --months 2015-01,2016-01,2016-02,2016-03 \
+  --reconcile
+
+# Idempotent single-month refresh + reconciliation
+uv run --group etl python scripts/run_athena_marts.py \
+  --months 2016-02 \
+  --reconcile
+
+# Manual Iceberg compaction & vacuum across Silver and Gold tables
+uv run --group etl python scripts/run_athena_marts.py --maintain
+```
