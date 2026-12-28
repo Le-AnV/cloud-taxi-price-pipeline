@@ -67,3 +67,28 @@ output "glue_failure_eventbridge_rule_name" {
   description = "Name of the EventBridge rule routing Glue job failures to SNS."
   value       = aws_cloudwatch_event_rule.glue_job_failure.name
 }
+
+output "iceberg_maintenance_state_machine_name" {
+  description = "Name of the weekly Iceberg maintenance Step Functions state machine."
+  value       = aws_sfn_state_machine.taxi_iceberg_maintenance.name
+}
+
+output "iceberg_maintenance_state_machine_arn" {
+  description = "ARN of the weekly Iceberg maintenance Step Functions state machine."
+  value       = aws_sfn_state_machine.taxi_iceberg_maintenance.arn
+}
+
+output "iceberg_maintenance_schedule_rule_name" {
+  description = "Name of the EventBridge schedule rule triggering weekly Iceberg maintenance."
+  value       = aws_cloudwatch_event_rule.iceberg_maintenance_schedule.name
+}
+
+output "iceberg_maintenance_failed_alarm_name" {
+  description = "Name of the CloudWatch alarm for taxi-iceberg-maintenance ExecutionsFailed."
+  value       = aws_cloudwatch_metric_alarm.sfn_maintenance_failed.alarm_name
+}
+
+output "maintenance_role_arn" {
+  description = "ARN of the Iceberg maintenance Step Functions execution IAM role."
+  value       = aws_iam_role.sfn_maintenance.arn
+}

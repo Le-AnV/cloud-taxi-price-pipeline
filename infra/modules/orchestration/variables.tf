@@ -70,3 +70,41 @@ variable "backfill_max_concurrency" {
     error_message = "backfill_max_concurrency must be 1 or 2 to avoid Glue contention."
   }
 }
+
+variable "silver_database_name" {
+  description = "Glue Data Catalog database name for Silver Iceberg tables."
+  type        = string
+}
+
+variable "gold_database_name" {
+  description = "Glue Data Catalog database name for Gold Iceberg tables and marts."
+  type        = string
+}
+
+variable "athena_workgroup_name" {
+  description = "Name of the cost-bounded Athena BI workgroup used for BuildMarts and maintenance."
+  type        = string
+}
+
+variable "athena_workgroup_arn" {
+  description = "ARN of the cost-bounded Athena BI workgroup."
+  type        = string
+}
+
+variable "athena_results_prefix" {
+  description = "S3 prefix inside the data-lake bucket for Athena query results."
+  type        = string
+  default     = "athena-results/"
+}
+
+variable "enable_maintenance_schedule" {
+  description = "Whether the weekly EventBridge schedule for Iceberg OPTIMIZE/VACUUM is enabled."
+  type        = bool
+  default     = true
+}
+
+variable "maintenance_schedule_expression" {
+  description = "EventBridge schedule expression for weekly Iceberg table maintenance."
+  type        = string
+  default     = "cron(0 3 ? * SUN *)"
+}

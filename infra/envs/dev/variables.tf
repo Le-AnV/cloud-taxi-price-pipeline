@@ -60,3 +60,15 @@ variable "athena_bytes_scanned_cutoff" {
   type        = number
   default     = 10737418240
 }
+
+variable "enable_maintenance_schedule" {
+  description = "Whether the weekly EventBridge schedule for Iceberg OPTIMIZE/VACUUM is enabled."
+  type        = bool
+  default     = true
+}
+
+variable "maintenance_schedule_expression" {
+  description = "EventBridge schedule expression for weekly Iceberg maintenance."
+  type        = string
+  default     = "cron(0 3 ? * SUN *)"
+}

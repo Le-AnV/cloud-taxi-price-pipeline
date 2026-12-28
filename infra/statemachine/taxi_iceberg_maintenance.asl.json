@@ -1,0 +1,141 @@
+{
+  "Comment": "Weekly Iceberg compaction (OPTIMIZE BIN_PACK) and snapshot expiry (VACUUM) via Athena",
+  "StartAt": "ResolveMaintenanceTables",
+  "States": {
+    "ResolveMaintenanceTables": {
+      "Type": "Pass",
+      "Comment": "Static ordered list of Silver and Gold Iceberg tables maintained via Athena.",
+      "Result": {
+        "tables": [
+          {
+            "table": "${silver_database_name}.trips_clean"
+          },
+          {
+            "table": "${silver_database_name}.trips_rejected"
+          },
+          {
+            "table": "${gold_database_name}.fact_trips"
+          },
+          {
+            "table": "${gold_database_name}.mart_daily_kpi"
+          },
+          {
+            "table": "${gold_database_name}.mart_hourly_demand"
+          },
+          {
+            "table": "${gold_database_name}.mart_payment_mix"
+          },
+          {
+            "table": "${gold_database_name}.mart_rate_code_mix"
+          }
+        ]
+      },
+      "ResultPath": "$",
+      "Next": "MaintainIcebergTables"
+    },
+    "MaintainIcebergTables": {
+      "Type": "Map",
+      "Comment": "Run OPTIMIZE then VACUUM sequentially per table (MaxConcurrency=1) to bound Athena load.",
+      "ItemsPath": "$.tables",
+      "MaxConcurrency": 1,
+      "ItemProcessor": {
+        "ProcessorConfig": {
+          "Mode": "INLINE"
+        },
+        "StartAt": "OptimizeIcebergTable",
+        "States": {
+          "OptimizeIcebergTable": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+            "Parameters": {
+              "QueryString.$": "States.Format('OPTIMIZE {} REWRITE DATA USING BIN_PACK', $.table)",
+              "WorkGroup": "${athena_workgroup_name}",
+              "QueryExecutionContext": {
+                "Database": "${gold_database_name}"
+              }
+            },
+            "ResultPath": "$.optimize_run",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "Athena.TooManyRequestsException",
+                  "Athena.InternalServerException",
+                  "States.Timeout"
+                ],
+                "IntervalSeconds": 15,
+                "MaxAttempts": 3,
+                "BackoffRate": 2.0,
+                "JitterStrategy": "FULL"
+              }
+            ],
+            "Next": "VacuumIcebergTable"
+          },
+          "VacuumIcebergTable": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+            "Parameters": {
+              "QueryString.$": "States.Format('VACUUM {}', $.table)",
+              "WorkGroup": "${athena_workgroup_name}",
+              "QueryExecutionContext": {
+                "Database": "${gold_database_name}"
+              }
+            },
+            "ResultPath": "$.vacuum_run",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "Athena.TooManyRequestsException",
+                  "Athena.InternalServerException",
+                  "States.Timeout"
+                ],
+                "IntervalSeconds": 15,
+                "MaxAttempts": 3,
+                "BackoffRate": 2.0,
+                "JitterStrategy": "FULL"
+              }
+            ],
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.maintenance_results",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "NotifyMaintenanceFailure"
+        }
+      ],
+      "Next": "NotifyMaintenanceSuccess"
+    },
+    "NotifyMaintenanceSuccess": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${sns_topic_arn}",
+        "Subject": "[taxi-etl] Iceberg Maintenance SUCCEEDED",
+        "Message.$": "States.Format('Weekly Iceberg maintenance (OPTIMIZE + VACUUM) completed for all 7 Silver and Gold tables.\nExecution: {}', $$.Execution.Id)"
+      },
+      "ResultPath": "$.notification",
+      "End": true
+    },
+    "NotifyMaintenanceFailure": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${sns_topic_arn}",
+        "Subject": "[taxi-etl] Iceberg Maintenance FAILED",
+        "Message.$": "States.Format('Weekly Iceberg maintenance failed.\nExecution: {}\nError: {}\nCause: {}', $$.Execution.Id, $.error.Error, $.error.Cause)"
+      },
+      "ResultPath": "$.notification",
+      "Next": "MaintenanceFailed"
+    },
+    "MaintenanceFailed": {
+      "Type": "Fail",
+      "Error": "IcebergMaintenanceFailed",
+      "Cause": "Iceberg OPTIMIZE/VACUUM maintenance failed; inspect SNS alert and Step Functions execution history."
+    }
+  }
+}
