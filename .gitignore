@@ -55,3 +55,8 @@ infra/**/.build/
 !*.tfvars.example
 backend.hcl
 !backend.hcl.example
+
+# LOCAL AI AGENT INSTRUCTIONS & RULES (never track on GitHub)
+AGENTS.md
+.agents/
+.agent/
