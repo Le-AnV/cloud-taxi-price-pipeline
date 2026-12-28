@@ -22,3 +22,18 @@ output "log_group_name" {
   description = "CloudWatch log group name for the ML prepare Glue job."
   value       = aws_cloudwatch_log_group.ml_prepare.name
 }
+
+output "train_job_name" {
+  description = "Name of the ML benchmark/training Glue 5.0 job."
+  value       = aws_glue_job.ml_train.name
+}
+
+output "train_job_arn" {
+  description = "ARN of the ML benchmark/training Glue 5.0 job."
+  value       = aws_glue_job.ml_train.arn
+}
+
+output "benchmark_prefix_s3_uri" {
+  description = "S3 prefix where benchmark reports and joblib artifacts are stored."
+  value       = local.benchmark_prefix_uri
+}

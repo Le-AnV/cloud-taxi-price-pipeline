@@ -98,3 +98,36 @@ variable "log_retention_days" {
   type        = number
   default     = 14
 }
+
+variable "train_worker_type" {
+  description = "Glue worker type for ML training job (G.2X gives 32 GB driver RAM)."
+  type        = string
+  default     = "G.2X"
+
+  validation {
+    condition     = contains(["G.1X", "G.2X"], var.train_worker_type)
+    error_message = "train_worker_type must be G.1X or G.2X."
+  }
+}
+
+variable "train_number_of_workers" {
+  description = "Number of Glue workers for ML training (2 to 4 dev guardrail)."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.train_number_of_workers >= 2 && var.train_number_of_workers <= 4
+    error_message = "train_number_of_workers must be between 2 and 4."
+  }
+}
+
+variable "train_timeout_minutes" {
+  description = "Glue ML training job timeout in minutes."
+  type        = number
+  default     = 45
+
+  validation {
+    condition     = var.train_timeout_minutes >= 5 && var.train_timeout_minutes <= 60
+    error_message = "train_timeout_minutes must be between 5 and 60."
+  }
+}

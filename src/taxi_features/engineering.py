@@ -283,7 +283,10 @@ def compute_features_dataframe(df: pd.DataFrame) -> pd.DataFrame:
         weekday_arr = np.array([WEEKDAY_NAMES[i] for i in py_weekday], dtype=object)
         dt_nyc = None
     else:
-        dt_nyc = pd.to_datetime(raw_dt).dt.tz_localize(NYC_TZ)
+        # Naive timestamps represent NYC local wall-clock time; avoid DST
+        # localize errors (e.g. 2016-03-13 02:00 spring-forward) when extracting
+        # wall-clock hour and weekday.
+        dt_nyc = pd.to_datetime(raw_dt)
 
     if dt_nyc is not None:
         pickup_hour = dt_nyc.dt.hour.to_numpy(dtype=np.int64)
