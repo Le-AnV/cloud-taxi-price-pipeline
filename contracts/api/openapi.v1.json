@@ -14,6 +14,36 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HealthResponse": {
+        "description": "Health check response including loaded model metadata.",
+        "properties": {
+          "model_source": {
+            "enum": [
+              "s3",
+              "local",
+              "none"
+            ],
+            "title": "Model Source",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_version",
+          "model_source"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
       "PredictRequest": {
         "description": "Prediction request payload.",
         "properties": {
@@ -149,18 +179,14 @@
   "paths": {
     "/api/v1/health": {
       "get": {
-        "description": "Simple health endpoint.",
+        "description": "Health endpoint exposing loaded model version and source.",
         "operationId": "healthcheck_api_v1_health_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Healthcheck Api V1 Health Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/HealthResponse"
                 }
               }
             },
@@ -172,7 +198,7 @@
     },
     "/api/v1/predict": {
       "post": {
-        "description": "Run routing, feature engineering, and model inference.",
+        "description": "Run routing, feature engineering, and cached model inference.",
         "operationId": "predict_api_v1_predict_post",
         "requestBody": {
           "content": {

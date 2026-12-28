@@ -56,6 +56,7 @@ flowchart LR
    - Legacy notebook training computed `manhattan_dist` in raw coordinate degrees and `weekday` as Spark `dayofweek` integers (`1–7`).
    - Legacy serving applied an extra `cos(mid_lat)` factor on `53.0` and used naive server-local `datetime.now()` for `weekday`.
    - **Resolution:** Shared zero-dependency `src/taxi_features` workspace package conforming to `fare_features_v3.yaml` (`America/New_York` timezone, single-cos `manhattan_dist`, plus temporal & spatial NYC features) with scalar/Pandas/Spark parity tests.
-2. **Per-request model loading:** `inference/backend/api/routes.py` currently instantiates `PredictionService` inside the request handler. Phase 6 moves model loading to FastAPI `lifespan` startup from the S3 model registry and exposes `model_version` on `/api/v1/health`.
+2. **Per-request model loading — resolved in Task 5 (#33):** FastAPI now loads the model once at startup via `lifespan` from the S3 model registry (`MODEL_REGISTRY_S3_URI` + `MODEL_VERSION`, with local fallback) and exposes `model_version` + `model_source` on `GET /api/v1/health`.
+   - Live registry artifact: `s3://taxi-dev-lake-472125991652/models/fare/v1/model.joblib` + schema-validated `manifest.json` (`mlflow_run_id: 86dee8c7035846e29a92789c00679247`, `iceberg_snapshot_id: 3648004426419066954`).
 3. **Random split vs. time-based split:** Phase 6 switches to a temporal split (train: `2015-01`, `2016-01`, `2016-02`; test: `2016-03`), tracks runs with MLflow, and records the Gold Iceberg `snapshot_id` in `manifest.json`.
 4. **Distance source mismatch:** Training uses metered `trip_distance_miles` while serving uses OSRM route distance; Phase 6 evaluates residual bias by trip segment.

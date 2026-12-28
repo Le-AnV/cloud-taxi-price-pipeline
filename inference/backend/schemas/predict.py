@@ -7,6 +7,14 @@ from typing import Literal
 from pydantic import BaseModel, Field, confloat
 
 
+class HealthResponse(BaseModel):
+    """Health check response including loaded model metadata."""
+
+    status: Literal["ok"] = "ok"
+    model_version: str
+    model_source: Literal["s3", "local", "none"]
+
+
 class PredictRequest(BaseModel):
     """Prediction request payload."""
 
