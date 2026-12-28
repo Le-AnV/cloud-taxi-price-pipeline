@@ -106,7 +106,7 @@ aws stepfunctions start-execution \
   }"
 ```
 
-Uploading a new `.csv` or `.parquet` object under `bronze/yellow_tripdata/` automatically triggers the EventBridge rule (`taxi-dev-bronze-ingest`) and runs `ParseEvent → BronzeToSilver → ReadDQReport → DataQualityGate → SilverToGold → SNS`.
+Uploading a new `.csv` or `.parquet` object under `bronze/yellow_tripdata/` automatically triggers the EventBridge rule (`taxi-dev-bronze-ingest`) and runs `ParseEvent → BronzeToSilver → ReadDQReport → DataQualityGate → SilverToGold → EnsureTripEnrichedView → PrepareMartParams → BuildMarts → SNS`.
 
 3. **Run a full historical backfill** (reprocesses all Bronze files sequentially via Distributed Map, `MaxConcurrency = 1`):
 
@@ -135,12 +135,39 @@ Complete these owner-side steps once `taxi-dev-etl-backfill` finishes cleanly:
    - Delete the legacy Glue crawler and old Parquet Glue jobs.
    - Archive or remove legacy bucket data only after verifying Gold parity.
 
-## 6. Athena BI Workgroup (`taxi-dev-bi`)
+## 6. Athena BI Workgroup (`taxi-dev-bi`), Marts & Maintenance
 
-After applying the `athena_bi` module:
+After applying the `athena_bi` and `orchestration` modules:
 - Select workgroup **`taxi-dev-bi`** in the Athena console (Engine v3, SSE-S3 results under `s3://<lake>/athena-results/`, **10 GiB** enforced per-query scan limit).
 - Run the starter saved queries (`gold_monthly_row_counts`, `silver_vs_gold_row_parity`, `silver_rejected_reason_breakdown`) to verify data parity across loaded months.
 - Attach `athena_bi_readonly_policy_arn` to any IAM user/role used by Power BI ODBC so BI access stays strictly read-only on `taxi_silver`/`taxi_gold`.
+
+### Bootstrap, Rebuild & Reconcile Analytics Marts
+
+```bash
+# Bootstrap vw_trip_enriched + 4 Iceberg mart DDLs, load all 4 months, and reconcile
+uv run --group etl python scripts/run_athena_marts.py \
+  --bootstrap \
+  --months 2015-01,2016-01,2016-02,2016-03 \
+  --reconcile
+
+# Reconcile existing marts against Gold fact_trips
+uv run --group etl python scripts/run_athena_marts.py --reconcile
+```
+
+### Weekly Iceberg Maintenance (`taxi-dev-iceberg-maintenance`)
+
+`taxi-dev-iceberg-maintenance` runs automatically every **Sunday at 03:00 UTC** (`cron(0 3 ? * SUN *)`) via EventBridge to execute `OPTIMIZE ... REWRITE DATA USING BIN_PACK` and `VACUUM` serially across the 7 Silver/Gold Iceberg tables. To trigger a manual run:
+
+```bash
+MAINT_ARN="$(terraform -chdir=infra/envs/dev output -raw iceberg_maintenance_state_machine_arn)"
+aws stepfunctions start-execution \
+  --state-machine-arn "$MAINT_ARN" \
+  --name "maint-manual-001" \
+  --input '{}'
+```
+
+See [Athena Cost Benchmarks & Iceberg Maintenance](../bi/athena-cost-and-maintenance.md) and [Power BI & Athena BI Guide](../bi/powerbi-athena-guide.md) for measured scan costs and dashboard setup.
 
 ## 7. Safe Teardown Order
 
