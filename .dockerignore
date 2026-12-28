@@ -17,7 +17,9 @@ notebooks
 assets
 docs
 infra
-src
+src/*
+!src/taxi_features
+!src/taxi_features/**
 tests
 inference/tests
 inference/docs
