@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     )
     model_path: Path = Path("models/gradient_boosting_model_v3.pkl")
     fallback_model_path: Path = Path("models/random_forest_model_v3.pkl")
+    model_registry_s3_uri: str | None = None
+    model_version: str = "v1"
+    model_cache_dir: Path = Path("/tmp/taxi_model_cache")
+    aws_region: str = "us-east-1"
     osrm_base_url: AnyHttpUrl = "https://router.project-osrm.org"
     osrm_profile: str = "driving"
 

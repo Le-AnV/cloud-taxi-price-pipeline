@@ -1,11 +1,16 @@
-"""FastAPI application entrypoint."""
+"""FastAPI application entrypoint with startup model loading via lifespan."""
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from backend.api.routes import router
 from backend.config import get_settings
+from backend.services.feature_engineering_service import FeatureEngineeringService
+from backend.services.prediction_service import PredictionService
+from backend.services.routing_service import RoutingService
 from backend.utils.logging import configure_logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,7 +20,18 @@ from fastapi.staticfiles import StaticFiles
 settings = get_settings()
 configure_logging(settings.log_level)
 
-app = FastAPI(title=settings.app_name)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Load model and reusable services once at application startup."""
+    app_settings = get_settings()
+    app.state.routing_service = RoutingService(app_settings)
+    app.state.feature_service = FeatureEngineeringService()
+    app.state.prediction_service = PredictionService(app_settings, allow_missing=True)
+    yield
+
+
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

@@ -1,37 +1,72 @@
-"""API routes for taxi fare inference."""
+"""API routes for taxi fare inference using cached startup services."""
 
 from __future__ import annotations
 
 from typing import Annotated
 
 from backend.config import Settings, get_settings
-from backend.schemas.predict import PredictRequest, PredictResponse
+from backend.schemas.predict import HealthResponse, PredictRequest, PredictResponse
 from backend.services.feature_engineering_service import FeatureEngineeringService
 from backend.services.prediction_service import PredictionService
 from backend.services.routing_service import RoutingService
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 router = APIRouter()
 
 
-@router.get("/health")
-async def healthcheck() -> dict[str, str]:
-    """Simple health endpoint."""
+def get_routing_service(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RoutingService:
+    """Return cached RoutingService initialized during app lifespan."""
+    service = getattr(request.app.state, "routing_service", None)
+    if service is None:
+        service = RoutingService(settings)
+        request.app.state.routing_service = service
+    return service
 
-    return {"status": "ok"}
+
+def get_feature_service(request: Request) -> FeatureEngineeringService:
+    """Return cached FeatureEngineeringService initialized during app lifespan."""
+    service = getattr(request.app.state, "feature_service", None)
+    if service is None:
+        service = FeatureEngineeringService()
+        request.app.state.feature_service = service
+    return service
+
+
+def get_prediction_service(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> PredictionService:
+    """Return cached PredictionService initialized once during app lifespan."""
+    service = getattr(request.app.state, "prediction_service", None)
+    if service is None:
+        service = PredictionService(settings, allow_missing=True)
+        request.app.state.prediction_service = service
+    return service
+
+
+@router.get("/health", response_model=HealthResponse)
+async def healthcheck(
+    prediction_service: Annotated[PredictionService, Depends(get_prediction_service)],
+) -> HealthResponse:
+    """Health endpoint exposing loaded model version and source."""
+    return HealthResponse(
+        status="ok",
+        model_version=prediction_service.model_version,
+        model_source=prediction_service.model_source,
+    )
 
 
 @router.post("/predict", response_model=PredictResponse)
 async def predict(
     payload: PredictRequest,
-    settings: Annotated[Settings, Depends(get_settings)],
+    routing_service: Annotated[RoutingService, Depends(get_routing_service)],
+    feature_service: Annotated[FeatureEngineeringService, Depends(get_feature_service)],
+    prediction_service: Annotated[PredictionService, Depends(get_prediction_service)],
 ) -> PredictResponse:
-    """Run routing, feature engineering, and model inference."""
-
-    routing_service = RoutingService(settings)
-    feature_service = FeatureEngineeringService()
-    prediction_service = PredictionService(settings)
-
+    """Run routing, feature engineering, and cached model inference."""
     try:
         route_result = await routing_service.get_route(
             payload.pickup_latitude,
