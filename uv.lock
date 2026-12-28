@@ -16,6 +16,7 @@ resolution-markers = [
 [manifest]
 members = [
     "cloud-taxi-price-pipeline",
+    "taxi-features",
     "taxi-inference",
 ]
 
@@ -331,6 +332,7 @@ dev = [
     { name = "pyyaml" },
     { name = "respx" },
     { name = "ruff" },
+    { name = "taxi-features" },
     { name = "taxi-inference" },
 ]
 etl = [
@@ -362,6 +364,7 @@ dev = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "respx", specifier = ">=0.21" },
     { name = "ruff", specifier = ">=0.8" },
+    { name = "taxi-features", editable = "src/taxi_features" },
     { name = "taxi-inference", editable = "inference" },
 ]
 etl = [
@@ -2439,6 +2442,11 @@ wheels = [
 ]
 
 [[package]]
+name = "taxi-features"
+version = "0.1.0"
+source = { editable = "src/taxi_features" }
+
+[[package]]
 name = "taxi-inference"
 version = "0.1.0"
 source = { editable = "inference" }
@@ -2453,6 +2461,7 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "taxi-features" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -2466,6 +2475,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.4.0" },
     { name = "python-dotenv", specifier = ">=1.0.1" },
     { name = "scikit-learn", specifier = ">=1.5.0" },
+    { name = "taxi-features", editable = "src/taxi_features" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30.0" },
 ]
 

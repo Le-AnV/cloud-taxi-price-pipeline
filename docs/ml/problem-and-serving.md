@@ -42,7 +42,8 @@ flowchart LR
   - `POST /api/v1/predict`: validates `PredictRequest`, calls `RoutingService` (OSRM, 10s timeout), builds the 10 model features via `FeatureEngineeringService`, runs `PredictionService.predict()` (loading `MODEL_PATH` with fallback to `FALLBACK_MODEL_PATH`), and returns `PredictResponse` (`predicted_fare`, `trip_distance_miles`, `currency: "USD"`, `route_geometry`).
 
 ### Authoritative Contracts
-- **Target v2 feature contract:** [contracts/ml/fare_features_v2.yaml](../../contracts/ml/fare_features_v2.yaml)
+- **Active v3 feature contract (Phase 6):** [contracts/ml/fare_features_v3.yaml](../../contracts/ml/fare_features_v3.yaml) (31 features shared via `src/taxi_features`)
+- **Legacy v2 feature contract (historical):** [contracts/ml/fare_features_v2.yaml](../../contracts/ml/fare_features_v2.yaml)
 - **Model manifest schema (Phase 6):** [contracts/ml/model_manifest.schema.json](../../contracts/ml/model_manifest.schema.json)
 - **FastAPI OpenAPI v1 snapshot (CI-enforced):** [contracts/api/openapi.v1.json](../../contracts/api/openapi.v1.json)
 
@@ -50,10 +51,10 @@ flowchart LR
 
 ## 4. Known v1 Limitations (Scheduled for Phase 6)
 
-1. **Train/serve feature skew (`manhattan_dist` & `weekday`):**
+1. **Train/serve feature skew (`manhattan_dist` & `weekday`) — resolved in Task 1 (#29):**
    - Legacy notebook training computed `manhattan_dist` in raw coordinate degrees and `weekday` as Spark `dayofweek` integers (`1–7`).
-   - The serving service computes `manhattan_dist` in miles (with an extra `cos(mid_lat)` factor on `53.0`) and `weekday` as English strings (`"Monday"`..`"Sunday"`).
-   - **Phase 6 fix:** Extract a shared `src/taxi_features` workspace package conforming to `fare_features_v2.yaml`, add train/serve parity tests, and retrain from `mart_ml_trip_features`.
+   - Legacy serving applied an extra `cos(mid_lat)` factor on `53.0` and used naive server-local `datetime.now()` for `weekday`.
+   - **Resolution:** Shared zero-dependency `src/taxi_features` workspace package conforming to `fare_features_v3.yaml` (`America/New_York` timezone, single-cos `manhattan_dist`, plus temporal & spatial NYC features) with scalar/Pandas/Spark parity tests.
 2. **Per-request model loading:** `inference/backend/api/routes.py` currently instantiates `PredictionService` inside the request handler. Phase 6 moves model loading to FastAPI `lifespan` startup from the S3 model registry and exposes `model_version` on `/api/v1/health`.
 3. **Random split vs. time-based split:** Phase 6 switches to a temporal split (train: `2015-01`, `2016-01`, `2016-02`; test: `2016-03`), tracks runs with MLflow, and records the Gold Iceberg `snapshot_id` in `manifest.json`.
 4. **Distance source mismatch:** Training uses metered `trip_distance_miles` while serving uses OSRM route distance; Phase 6 evaluates residual bias by trip segment.

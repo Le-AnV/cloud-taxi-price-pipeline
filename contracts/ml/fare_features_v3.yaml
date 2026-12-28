@@ -1,0 +1,247 @@
+contract_id: ml.fare_features
+version: "3.0.0"
+owner: ml-engineering
+timezone: America/New_York
+description: >-
+  Expanded v3 ordered feature vector (31 features: 28 numeric + 3 categorical)
+  shared by offline training (Phase 6), AWS Glue Spark preprocessing, and
+  FastAPI online inference via the zero-dependency taxi_features package.
+
+target:
+  name: fare_amount
+  dtype: float64
+  unit: USD
+  nullable: false
+
+rotation:
+  reference_latitude: 40.7580
+  reference_longitude: -73.9855
+  angle_degrees: 29.0
+
+landmarks:
+  jfk: [40.6413, -73.7781]
+  lga: [40.7769, -73.8740]
+  ewr: [40.6895, -74.1745]
+  midtown: [40.7549, -73.9840]
+
+features:
+  # Core numeric (7)
+  - name: trip_distance_miles
+    group: core
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+    description: Road or metered trip distance in statute miles.
+  - name: pickup_latitude
+    group: core
+    role: numeric
+    dtype: float64
+    unit: degrees
+    nullable: false
+  - name: pickup_longitude
+    group: core
+    role: numeric
+    dtype: float64
+    unit: degrees
+    nullable: false
+  - name: dropoff_latitude
+    group: core
+    role: numeric
+    dtype: float64
+    unit: degrees
+    nullable: false
+  - name: dropoff_longitude
+    group: core
+    role: numeric
+    dtype: float64
+    unit: degrees
+    nullable: false
+  - name: manhattan_dist
+    group: core
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+    description: >-
+      L1 Manhattan distance between pickup and dropoff in statute miles
+      using single cos(mid_latitude) longitudinal scaling.
+  - name: haversine_dist
+    group: core
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+    description: Great-circle Haversine distance between pickup and dropoff in statute miles.
+
+  # Temporal numeric (6) — computed in America/New_York
+  - name: pickup_hour
+    group: temporal
+    role: numeric
+    dtype: int64
+    unit: hour_of_day
+    nullable: false
+    description: Hour of day (0..23) in America/New_York.
+  - name: hour_sin
+    group: temporal
+    role: numeric
+    dtype: float64
+    unit: unitless
+    nullable: false
+    description: sin(2 * pi * pickup_hour / 24).
+  - name: hour_cos
+    group: temporal
+    role: numeric
+    dtype: float64
+    unit: unitless
+    nullable: false
+    description: cos(2 * pi * pickup_hour / 24).
+  - name: is_weekend
+    group: temporal
+    role: numeric
+    dtype: int64
+    unit: flag
+    nullable: false
+    description: 1 if Saturday or Sunday in America/New_York, else 0.
+  - name: is_rush_hour_window
+    group: temporal
+    role: numeric
+    dtype: int64
+    unit: flag
+    nullable: false
+    description: 1 if weekday and pickup_hour in {7,8,9,16,17,18,19}, else 0.
+  - name: is_night_hours
+    group: temporal
+    role: numeric
+    dtype: int64
+    unit: flag
+    nullable: false
+    description: 1 if pickup_hour >= 20 or pickup_hour < 6, else 0.
+
+  # Spatial numeric (15)
+  - name: pickup_rot_x
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+    description: Pickup X coordinate in miles rotated 29 degrees along the Manhattan grid.
+  - name: pickup_rot_y
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+    description: Pickup Y coordinate in miles rotated 29 degrees along the Manhattan grid.
+  - name: dropoff_rot_x
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+    description: Dropoff X coordinate in miles rotated 29 degrees along the Manhattan grid.
+  - name: dropoff_rot_y
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+    description: Dropoff Y coordinate in miles rotated 29 degrees along the Manhattan grid.
+  - name: bearing_sin
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: unitless
+    nullable: false
+    description: Sine of initial spherical bearing from pickup to dropoff (0.0 for identical points).
+  - name: bearing_cos
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: unitless
+    nullable: false
+    description: Cosine of initial spherical bearing from pickup to dropoff (0.0 for identical points).
+  - name: detour_ratio
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: unitless
+    nullable: false
+    description: clip(trip_distance_miles / max(haversine_dist, 0.05), 1.0, 5.0).
+  - name: pickup_dist_jfk
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+  - name: dropoff_dist_jfk
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+  - name: pickup_dist_lga
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+  - name: dropoff_dist_lga
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+  - name: pickup_dist_ewr
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+  - name: dropoff_dist_ewr
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+  - name: pickup_dist_midtown
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+  - name: dropoff_dist_midtown
+    group: spatial
+    role: numeric
+    dtype: float64
+    unit: miles
+    nullable: false
+
+  # Categorical (3)
+  - name: vendor_name
+    group: categorical
+    role: categorical
+    dtype: string
+    nullable: false
+  - name: rate_code_name
+    group: categorical
+    role: categorical
+    dtype: string
+    nullable: false
+  - name: weekday
+    group: categorical
+    role: categorical
+    dtype: string
+    nullable: false
+    allowed_values:
+      - Monday
+      - Tuesday
+      - Wednesday
+      - Thursday
+      - Friday
+      - Saturday
+      - Sunday
+
+bug_fixes_from_v2:
+  - Fixed double cos(latitude) scaling in manhattan_dist longitudinal term.
+  - Standardized weekday and temporal extraction to America/New_York timezone.
