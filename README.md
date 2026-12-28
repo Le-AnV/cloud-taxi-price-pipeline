@@ -24,6 +24,7 @@ Processing multi-million-row NYC TLC Yellow Taxi trip datasets (`11,382,048` row
 > **Deep-dive documentation:**
 > [Architecture Overview & ADRs](docs/architecture/overview.md) ·
 > [Data Dictionary](docs/data-dictionary.md) ·
+> [BI & Power BI Guide](docs/bi/powerbi-athena-guide.md) ·
 > [ML Problem & Serving](docs/ml/problem-and-serving.md) ·
 > [Contracts](contracts/README.md) ·
 > [Contributing](CONTRIBUTING.md)
@@ -196,7 +197,7 @@ cloud-taxi-price-pipeline/
 ├── docs/                     # Unified project documentation (English)
 │   ├── architecture/         # Target architecture overview & ADRs (0001–0004)
 │   ├── assets/               # Architecture, schema, deployment & UI diagrams
-│   ├── bi/                   # Athena + Power BI guide placeholder (Phase 5)
+│   ├── bi/                   # Athena BI cost benchmarks, maintenance & Power BI Import guide
 │   ├── ml/                   # Consolidated ML problem definition & serving spec
 │   └── data-dictionary.md    # Table catalog, grain, PK/FKs & canonical BI metrics
 ├── inference/                # FastAPI backend + React/Leaflet frontend (`taxi-inference`)
@@ -204,7 +205,7 @@ cloud-taxi-price-pipeline/
 ├── notebooks/                # Historical EDA & local prototyping notebooks
 ├── scripts/                  # Developer & CI utilities (export_openapi, verify_bronze, validate_asl)
 ├── seeds/                    # Static Gold dimension CSV seeds
-├── sql/                      # Athena views & Iceberg mart SQL placeholder (Phase 5)
+├── sql/                      # Athena views, Iceberg mart DDLs/inserts & maintenance SQL
 ├── src/
 │   └── taxi_etl/             # Bronze→Silver & Silver→Gold Apache Iceberg PySpark ETL package
 ├── tests/
@@ -222,6 +223,7 @@ cloud-taxi-price-pipeline/
 | **Bronze → Silver Iceberg ETL** | `src/taxi_etl/bronze_to_silver/`, `infra/modules/glue_silver_job/` | Active (Glue 5.0 + Apache Iceberg) |
 | **Silver → Gold Star Schema v2** | `src/taxi_etl/silver_to_gold/`, `seeds/`, `infra/modules/glue_gold_job/` | Active (Glue 5.0 + Iceberg `MERGE INTO`) |
 | **Event-Driven Orchestration** | `infra/statemachine/`, `infra/modules/orchestration/` | Active (EventBridge + Step Functions + SNS; legacy Lambdas retired) |
+| **Athena BI, Analytics Marts & Maintenance** | `sql/athena/`, `infra/modules/athena_bi/`, `docs/bi/` | Active (Athena Engine v3 `taxi-dev-bi`, 4 Iceberg marts, weekly `OPTIMIZE`/`VACUUM`, Power BI Import guide) |
 | **Local Prototyping & Baseline ML** | `notebooks/bronze-to-silver.ipynb`, `notebooks/silver-to-gold.ipynb`, `notebooks/machine-learning.ipynb` | Historical archive (outputs preserved) |
 | **Inference API & Web UI** | `inference/backend/`, `inference/frontend/`, `inference/tests/` | Active (`uv` workspace member `taxi-inference`) |
 | **Contracts & Validation** | `contracts/`, `scripts/`, `tests/contracts/` | Enforced in CI on every PR |
