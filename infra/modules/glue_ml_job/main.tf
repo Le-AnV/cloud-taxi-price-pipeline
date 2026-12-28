@@ -6,6 +6,7 @@ locals {
   output_dataset_uri   = "s3://${var.data_lake_bucket_name}/models/ml_datasets/latest/"
   report_prefix_uri    = "s3://${var.data_lake_bucket_name}/models/ml_reports/"
   benchmark_prefix_uri = "s3://${var.data_lake_bucket_name}/models/benchmarks/latest/"
+  mlflow_prefix_uri    = "s3://${var.data_lake_bucket_name}/models/mlflow/"
 
   taxi_ml_py_files = sort([
     for f in fileset("${local.repo_root}/src/taxi_ml", "**/*.py") : f
@@ -157,7 +158,7 @@ resource "aws_glue_job" "ml_train" {
   default_arguments = {
     "--job-language"                     = "python"
     "--job-bookmark-option"              = "job-bookmark-disable"
-    "--additional-python-modules"        = "lightgbm==4.5.0,xgboost==2.1.3,scikit-learn==1.6.1,joblib==1.4.2"
+    "--additional-python-modules"        = "lightgbm==4.5.0,xgboost==2.1.3,scikit-learn==1.6.1,joblib==1.4.2,mlflow-skinny==2.19.0"
     "--extra-py-files"                   = "s3://${var.data_lake_bucket_name}/${aws_s3_object.taxi_ml_package.key}"
     "--TempDir"                          = "s3://${var.data_lake_bucket_name}/tmp/glue/"
     "--enable-metrics"                   = "true"
@@ -166,6 +167,9 @@ resource "aws_glue_job" "ml_train" {
     "--dataset-dir"                      = local.output_dataset_uri
     "--output-dir"                       = local.benchmark_prefix_uri
     "--mode"                             = "benchmark"
+    "--enable-mlflow"                    = "true"
+    "--mlflow-s3-prefix"                 = local.mlflow_prefix_uri
+    "--mlflow-experiment"                = "nyc-taxi-fare-prediction"
   }
 
   depends_on = [

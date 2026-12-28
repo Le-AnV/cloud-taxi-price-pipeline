@@ -35,6 +35,8 @@ def test_glue_ml_job_bundles_taxi_ml_and_taxi_features_with_guardrails() -> None
     assert "max_retries       = 0" in main_tf
     assert 'resource "aws_glue_job" "ml_train"' in main_tf
     assert "lightgbm==4.5.0,xgboost==2.1.3" in main_tf
+    assert "mlflow-skinny==2.19.0" in main_tf
+    assert '"--mlflow-s3-prefix"' in main_tf
     assert 'contains(["G.1X", "G.2X"], var.worker_type)' in vars_tf
     assert 'contains(["G.1X", "G.2X"], var.train_worker_type)' in vars_tf
     assert "var.number_of_workers >= 2 && var.number_of_workers <= 4" in vars_tf

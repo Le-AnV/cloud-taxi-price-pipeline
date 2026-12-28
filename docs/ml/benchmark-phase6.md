@@ -10,6 +10,7 @@ Empirical results from running the reproducible AWS Glue 5.0 ML pipeline on all 
 |---|---|---|---|---|
 | **Prepare & Drift** | `taxi-dev-ml-prepare` (4 × `G.1X`) | `jr_725fd2b06d9859c5df8bd2330aa4f8cac6cf9c974d386e767e76194882589e5e` | `524s` | `taxi_gold.mart_ml_trip_features` (`snapshot_id: 3648004426419066954`) |
 | **Train & Benchmark** | `taxi-dev-ml-train` (2 × `G.2X`) | `jr_d9a7e647bc6e960596614216966f57a18685d99c9c89f2a4d56cdeaa4f65e067` | `1066s` | `champion_model.joblib` (`12.3 MB`), `quantile_models.joblib` (`9.2 MB`) |
+| **MLflow Tracking (S3)** | `taxi_ml.tracking` (serverless FileStore) | `86dee8c7035846e29a92789c00679247` | — | `s3://taxi-dev-lake-472125991652/models/mlflow/` (`git_commit: 8044e408`) |
 
 ---
 
