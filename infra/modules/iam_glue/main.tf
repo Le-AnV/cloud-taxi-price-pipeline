@@ -46,6 +46,7 @@ data "aws_iam_policy_document" "glue_etl_policy" {
         "scripts/*",
         "silver/*",
         "gold/*",
+        "models/*",
         "tmp/*",
       ]
     }
@@ -76,6 +77,7 @@ data "aws_iam_policy_document" "glue_etl_policy" {
     resources = [
       "${var.data_lake_bucket_arn}/silver/*",
       "${var.data_lake_bucket_arn}/gold/*",
+      "${var.data_lake_bucket_arn}/models/*",
       "${var.data_lake_bucket_arn}/tmp/*",
     ]
   }

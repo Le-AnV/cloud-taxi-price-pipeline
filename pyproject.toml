@@ -39,6 +39,7 @@ etl = [
 ml = [
   "pandas>=2.2",
   "numpy>=1.26",
+  "pyarrow>=17.0",
   "scikit-learn>=1.5",
   "joblib>=1.4",
   "matplotlib",

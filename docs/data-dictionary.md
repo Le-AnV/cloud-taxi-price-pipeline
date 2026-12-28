@@ -108,3 +108,18 @@ All Athena views, marts, and Power BI measures MUST compute non-additive ratios 
   (NOT d.is_weekend) AND (NOT d.is_us_holiday) AND t.is_rush_hour_window
   ```
   where `is_rush_hour_window` covers hours `07:00–09:59` and `16:00–19:59`.
+
+---
+
+## 5. ML Feature Mart (`taxi_gold.mart_ml_trip_features`, Apache Iceberg)
+
+Produced by `src/taxi_ml/prepare.py` (AWS Glue 5.0 job `taxi-dev-ml-prepare`) conforming to [contracts/ml/fare_features_v3.yaml](../contracts/ml/fare_features_v3.yaml):
+
+- **Grain:** *1 row = 1 Tier-1 valid taxi trip* (excludes voided/dispute/no-charge/unknown payment types, unknown rate codes, `fare_amount < $2.50`, distance outside `[0.05, 60]` mi, and out-of-NYC coordinates).
+- **Partitioning:** `year_month` (`2015-01`, `2016-01`, `2016-02`, `2016-03`), Iceberg v2 with `zstd` compression.
+- **Metadata & target columns:** `trip_id`, `pickup_datetime`, `year_month`, `split`, `distance_bucket` (`lt_1mi`, `1_3mi`, `3_10mi`, `gt_10mi`), `is_metered_or_flat_rate` (`0` for `Negotiated Fare`, `1` otherwise), `is_clean_train_eligible` (Tier-2 physical consistency flag: `trip_distance >= 0.85 * haversine`, speed in `[1, 75]` mph, `fare <= $250`, standard-rate meter sanity), `fare_amount`.
+- **Feature columns (31):** Exact ordered columns of `taxi_features.ALL_FEATURE_COLUMNS` (zero post-trip leakage).
+- **Strict temporal split:**
+  - `train`: `2015-01`, `2016-01`, and `2016-02-01..2016-02-14` (`is_clean_train_eligible = 1`)
+  - `val`: `2016-02-15..2016-02-29` (`is_clean_train_eligible = 1`)
+  - `test`: `2016-03-01..2016-03-31` (exported as both `test_clean` and full Tier-1 `test_full_valid`)
