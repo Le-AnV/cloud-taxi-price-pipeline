@@ -89,6 +89,26 @@ resource "aws_cloudwatch_metric_alarm" "sfn_backfill_failed" {
   ok_actions    = []
 }
 
+resource "aws_cloudwatch_metric_alarm" "sfn_maintenance_failed" {
+  alarm_name          = "taxi-${var.environment}-iceberg-maintenance-sfn-failed"
+  alarm_description   = "Triggers when the taxi-iceberg-maintenance Step Functions state machine records a failed execution."
+  namespace           = "AWS/States"
+  metric_name         = "ExecutionsFailed"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    StateMachineArn = aws_sfn_state_machine.taxi_iceberg_maintenance.arn
+  }
+
+  alarm_actions = [aws_sns_topic.etl_alerts.arn]
+  ok_actions    = []
+}
+
 resource "aws_cloudwatch_metric_alarm" "glue_silver_failed_tasks" {
   alarm_name          = "taxi-${var.environment}-glue-silver-failed-tasks"
   alarm_description   = "Triggers when the Bronze-to-Silver Glue job reports failed Spark tasks."

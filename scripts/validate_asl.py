@@ -31,6 +31,36 @@ TEMPLATE_PLACEHOLDERS: dict[str, str] = {
         "arn:aws:states:us-east-1:123456789012:stateMachine:taxi-dev-etl"
     ),
     "${backfill_max_concurrency}": "1",
+    "${silver_database_name}": "taxi_silver",
+    "${gold_database_name}": "taxi_gold",
+    "${athena_workgroup_name}": "taxi-dev-bi",
+    "${vw_trip_enriched_sql_json}": (
+        '"CREATE OR REPLACE VIEW taxi_gold.vw_trip_enriched AS SELECT 1"'
+    ),
+    "${mart_daily_kpi_ddl_sql_json}": (
+        '"CREATE TABLE IF NOT EXISTS taxi_gold.mart_daily_kpi (id int)"'
+    ),
+    "${mart_hourly_demand_ddl_sql_json}": (
+        '"CREATE TABLE IF NOT EXISTS taxi_gold.mart_hourly_demand (id int)"'
+    ),
+    "${mart_payment_mix_ddl_sql_json}": (
+        '"CREATE TABLE IF NOT EXISTS taxi_gold.mart_payment_mix (id int)"'
+    ),
+    "${mart_rate_code_mix_ddl_sql_json}": (
+        '"CREATE TABLE IF NOT EXISTS taxi_gold.mart_rate_code_mix (id int)"'
+    ),
+    "${mart_daily_kpi_insert_sql_json}": (
+        '"INSERT INTO taxi_gold.mart_daily_kpi SELECT 1"'
+    ),
+    "${mart_hourly_demand_insert_sql_json}": (
+        '"INSERT INTO taxi_gold.mart_hourly_demand SELECT 1"'
+    ),
+    "${mart_payment_mix_insert_sql_json}": (
+        '"INSERT INTO taxi_gold.mart_payment_mix SELECT 1"'
+    ),
+    "${mart_rate_code_mix_insert_sql_json}": (
+        '"INSERT INTO taxi_gold.mart_rate_code_mix SELECT 1"'
+    ),
 }
 
 

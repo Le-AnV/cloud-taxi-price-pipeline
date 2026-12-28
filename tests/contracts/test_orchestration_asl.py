@@ -11,10 +11,15 @@ from typing import Any
 import jsonschema
 import pytest
 
+from scripts.validate_asl import render_asl_template
+
 pytestmark = pytest.mark.contract
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ASL_PATH = REPO_ROOT / "infra" / "statemachine" / "taxi_etl.asl.json"
+MAINTENANCE_ASL_PATH = (
+    REPO_ROOT / "infra" / "statemachine" / "taxi_iceberg_maintenance.asl.json"
+)
 ORCHESTRATION_TF_PATH = REPO_ROOT / "infra" / "modules" / "orchestration" / "main.tf"
 S3_EVENT_SCHEMA_PATH = (
     REPO_ROOT / "contracts" / "events" / "s3_ingest_event.schema.json"
@@ -22,16 +27,7 @@ S3_EVENT_SCHEMA_PATH = (
 
 
 def _render_asl() -> dict[str, Any]:
-    raw = ASL_PATH.read_text(encoding="utf-8")
-    rendered = (
-        raw.replace("${silver_glue_job_name}", "taxi-dev-bronze-to-silver")
-        .replace("${gold_glue_job_name}", "taxi-dev-silver-to-gold")
-        .replace(
-            "${sns_topic_arn}",
-            "arn:aws:sns:us-east-1:123456789012:taxi-dev-etl-alerts",
-        )
-    )
-    return json.loads(rendered)
+    return render_asl_template(ASL_PATH)
 
 
 def _outgoing_targets(state: dict[str, Any]) -> set[str]:
@@ -116,6 +112,100 @@ def test_taxi_etl_asl_enforces_sync_glue_retry_catch_and_dq_gate() -> None:
     assert states["NotifyFailure"]["Resource"] == "arn:aws:states:::sns:publish"
     assert states["NotifyFailure"]["Next"] == "PipelineFailed"
     assert states["PipelineFailed"]["Type"] == "Fail"
+
+
+def test_taxi_etl_asl_wires_athena_view_and_parallel_build_marts() -> None:
+    states = _render_asl()["States"]
+
+    assert states["SilverToGold"]["Next"] == "EnsureTripEnrichedView"
+    view_state = states["EnsureTripEnrichedView"]
+    assert view_state["Resource"] == "arn:aws:states:::athena:startQueryExecution.sync"
+    assert view_state["Parameters"]["WorkGroup"] == "taxi-dev-bi"
+    assert view_state["Parameters"]["QueryExecutionContext"]["Database"] == "taxi_gold"
+    assert "ResultConfiguration" not in view_state["Parameters"]
+    assert view_state["Next"] == "PrepareMartParams"
+
+    prep_state = states["PrepareMartParams"]
+    assert "month_start_sql.$" in prep_state["Parameters"]
+    assert prep_state["Next"] == "BuildMarts"
+
+    build_marts = states["BuildMarts"]
+    assert build_marts["Type"] == "Parallel"
+    assert len(build_marts["Branches"]) == 4
+    assert build_marts["Next"] == "NotifySuccess"
+    assert any(
+        c["ErrorEquals"] == ["States.ALL"] and c["Next"] == "NotifyFailure"
+        for c in build_marts["Catch"]
+    )
+
+    for branch in build_marts["Branches"]:
+        b_states = branch["States"]
+        start = branch["StartAt"]
+        assert start.startswith("EnsureMart")
+        assert len(b_states) == 3
+        delete_name = b_states[start]["Next"]
+        insert_name = b_states[delete_name]["Next"]
+        for s_name in (start, delete_name, insert_name):
+            task = b_states[s_name]
+            assert (
+                task["Resource"] == "arn:aws:states:::athena:startQueryExecution.sync"
+            )
+            assert task["Parameters"]["WorkGroup"] == "taxi-dev-bi"
+            assert "ResultConfiguration" not in task["Parameters"]
+            assert task.get("Retry")
+        assert "ExecutionParameters.$" in b_states[insert_name]["Parameters"]
+        assert "ResultPath" in b_states[start] and b_states[start]["ResultPath"] is None
+        assert (
+            "ResultPath" in b_states[delete_name]
+            and b_states[delete_name]["ResultPath"] is None
+        )
+        assert (
+            b_states[insert_name]["ResultSelector"]["QueryExecutionId.$"]
+            == "$.QueryExecution.QueryExecutionId"
+        )
+        assert b_states[insert_name]["End"] is True
+
+
+def test_iceberg_maintenance_asl_runs_optimize_and_vacuum_serially() -> None:
+    asl = render_asl_template(MAINTENANCE_ASL_PATH)
+    states = asl["States"]
+
+    assert asl["StartAt"] == "ResolveMaintenanceTables"
+    tables = [
+        t["table"] for t in states["ResolveMaintenanceTables"]["Result"]["tables"]
+    ]
+    assert tables == [
+        "taxi_silver.trips_clean",
+        "taxi_silver.trips_rejected",
+        "taxi_gold.fact_trips",
+        "taxi_gold.mart_daily_kpi",
+        "taxi_gold.mart_hourly_demand",
+        "taxi_gold.mart_payment_mix",
+        "taxi_gold.mart_rate_code_mix",
+    ]
+
+    map_state = states["MaintainIcebergTables"]
+    assert map_state["Type"] == "Map"
+    assert map_state["MaxConcurrency"] == 1
+    assert map_state["ItemProcessor"]["ProcessorConfig"]["Mode"] == "INLINE"
+    inner = map_state["ItemProcessor"]["States"]
+    assert (
+        inner["OptimizeIcebergTable"]["Resource"]
+        == "arn:aws:states:::athena:startQueryExecution.sync"
+    )
+    assert inner["OptimizeIcebergTable"]["Next"] == "VacuumIcebergTable"
+    assert (
+        inner["VacuumIcebergTable"]["Resource"]
+        == "arn:aws:states:::athena:startQueryExecution.sync"
+    )
+    assert inner["VacuumIcebergTable"]["End"] is True
+    assert (
+        states["NotifyMaintenanceSuccess"]["Resource"] == "arn:aws:states:::sns:publish"
+    )
+    assert (
+        states["NotifyMaintenanceFailure"]["Resource"] == "arn:aws:states:::sns:publish"
+    )
+    assert states["MaintenanceFailed"]["Type"] == "Fail"
 
 
 def test_eventbridge_input_transformer_conforms_to_s3_ingest_event_contract() -> None:

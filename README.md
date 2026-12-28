@@ -44,12 +44,17 @@ flowchart LR
         R --> DQ{"DataQualityGate<br/>(passed == true?)"}
         DQ -- yes --> G2["Glue 5.0: SilverToGold<br/>(.sync + BATCH_MONTHS)"]
         DQ -- no --> FAIL["NotifyFailure (SNS)<br/>→ PipelineFailed"]
-        G2 --> OK["NotifySuccess (SNS)"]
+        G2 --> BM["Athena: BuildMarts<br/>(view + 4 parallel marts)"]
+        BM --> OK["NotifySuccess (SNS)"]
     end
 
     BF["Backfill State Machine<br/>(Distributed Map, Max=1)"] -. "reprocess" .-> SFN
+    MT["Weekly Maintenance<br/>(OPTIMIZE + VACUUM)"] -. "Sunday 03:00 UTC" .-> ATH
     G1 --> SI[("Silver Iceberg<br/>trips_clean + trips_rejected")]
-    G2 --> GI[("Gold Iceberg<br/>Star Schema v2")]
+    G2 --> GI[("Gold Iceberg<br/>Star Schema v2 + marts")]
+    BM --> ATH["Athena Workgroup<br/>taxi-dev-bi (10 GiB cap)"]
+    GI --> ATH
+    ATH --> PBI["Power BI<br/>(ODBC Import mode)"]
     SFN -. "ExecutionsFailed / Glue state" .-> CW["CloudWatch Alarms<br/>& SNS Alerts"]
 ```
 

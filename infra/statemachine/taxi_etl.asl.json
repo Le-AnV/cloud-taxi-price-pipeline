@@ -1,5 +1,5 @@
 {
-  "Comment": "End-to-end Bronze -> Silver -> DQ Gate -> Gold NYC Yellow Taxi ETL state machine",
+  "Comment": "End-to-end Bronze -> Silver -> DQ Gate -> Gold -> BuildMarts NYC Yellow Taxi ETL state machine",
   "StartAt": "ParseEvent",
   "States": {
     "ParseEvent": {
@@ -162,6 +162,416 @@
           "Next": "NotifyFailure"
         }
       ],
+      "Next": "EnsureTripEnrichedView"
+    },
+    "EnsureTripEnrichedView": {
+      "Type": "Task",
+      "Comment": "Create or replace the Gold star-join analytics view before refreshing marts.",
+      "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+      "Parameters": {
+        "QueryString": ${vw_trip_enriched_sql_json},
+        "WorkGroup": "${athena_workgroup_name}",
+        "QueryExecutionContext": {
+          "Database": "${gold_database_name}"
+        }
+      },
+      "ResultPath": "$.view_refresh",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Athena.TooManyRequestsException",
+            "Athena.InternalServerException",
+            "States.Timeout"
+          ],
+          "IntervalSeconds": 10,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "NotifyFailure"
+        }
+      ],
+      "Next": "PrepareMartParams"
+    },
+    "PrepareMartParams": {
+      "Type": "Pass",
+      "Comment": "Format YYYY-MM as a single-quoted Athena ExecutionParameters literal ('YYYY-MM-01').",
+      "Parameters": {
+        "month_start_sql.$": "States.Format('\\'{}-01\\'', $.parsed.batch_month)"
+      },
+      "ResultPath": "$.mart_params",
+      "Next": "BuildMarts"
+    },
+    "BuildMarts": {
+      "Type": "Parallel",
+      "Comment": "Idempotently ensure DDL, delete batch_month, and insert aggregated metrics for all 4 Iceberg marts.",
+      "ResultPath": "$.marts_run",
+      "Branches": [
+        {
+          "StartAt": "EnsureMartDailyKpiTable",
+          "States": {
+            "EnsureMartDailyKpiTable": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+              "Parameters": {
+                "QueryString": ${mart_daily_kpi_ddl_sql_json},
+                "WorkGroup": "${athena_workgroup_name}",
+                "QueryExecutionContext": {
+                  "Database": "${gold_database_name}"
+                }
+              },
+              "ResultPath": null,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Athena.TooManyRequestsException",
+                    "Athena.InternalServerException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "Next": "DeleteMartDailyKpiMonth"
+            },
+            "DeleteMartDailyKpiMonth": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+              "Parameters": {
+                "QueryString.$": "States.Format('DELETE FROM ${gold_database_name}.mart_daily_kpi WHERE year_month = \\'{}\\'', $.parsed.batch_month)",
+                "WorkGroup": "${athena_workgroup_name}",
+                "QueryExecutionContext": {
+                  "Database": "${gold_database_name}"
+                }
+              },
+              "ResultPath": null,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Athena.TooManyRequestsException",
+                    "Athena.InternalServerException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "Next": "InsertMartDailyKpiMonth"
+            },
+            "InsertMartDailyKpiMonth": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+              "Parameters": {
+                "QueryString": ${mart_daily_kpi_insert_sql_json},
+                "ExecutionParameters.$": "States.Array($.mart_params.month_start_sql, $.mart_params.month_start_sql)",
+                "WorkGroup": "${athena_workgroup_name}",
+                "QueryExecutionContext": {
+                  "Database": "${gold_database_name}"
+                }
+              },
+              "ResultSelector": {
+                "QueryExecutionId.$": "$.QueryExecution.QueryExecutionId",
+                "State.$": "$.QueryExecution.Status.State"
+              },
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Athena.TooManyRequestsException",
+                    "Athena.InternalServerException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "EnsureMartHourlyDemandTable",
+          "States": {
+            "EnsureMartHourlyDemandTable": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+              "Parameters": {
+                "QueryString": ${mart_hourly_demand_ddl_sql_json},
+                "WorkGroup": "${athena_workgroup_name}",
+                "QueryExecutionContext": {
+                  "Database": "${gold_database_name}"
+                }
+              },
+              "ResultPath": null,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Athena.TooManyRequestsException",
+                    "Athena.InternalServerException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "Next": "DeleteMartHourlyDemandMonth"
+            },
+            "DeleteMartHourlyDemandMonth": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+              "Parameters": {
+                "QueryString.$": "States.Format('DELETE FROM ${gold_database_name}.mart_hourly_demand WHERE year_month = \\'{}\\'', $.parsed.batch_month)",
+                "WorkGroup": "${athena_workgroup_name}",
+                "QueryExecutionContext": {
+                  "Database": "${gold_database_name}"
+                }
+              },
+              "ResultPath": null,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Athena.TooManyRequestsException",
+                    "Athena.InternalServerException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "Next": "InsertMartHourlyDemandMonth"
+            },
+            "InsertMartHourlyDemandMonth": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+              "Parameters": {
+                "QueryString": ${mart_hourly_demand_insert_sql_json},
+                "ExecutionParameters.$": "States.Array($.mart_params.month_start_sql, $.mart_params.month_start_sql)",
+                "WorkGroup": "${athena_workgroup_name}",
+                "QueryExecutionContext": {
+                  "Database": "${gold_database_name}"
+                }
+              },
+              "ResultSelector": {
+                "QueryExecutionId.$": "$.QueryExecution.QueryExecutionId",
+                "State.$": "$.QueryExecution.Status.State"
+              },
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Athena.TooManyRequestsException",
+                    "Athena.InternalServerException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "EnsureMartPaymentMixTable",
+          "States": {
+            "EnsureMartPaymentMixTable": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+              "Parameters": {
+                "QueryString": ${mart_payment_mix_ddl_sql_json},
+                "WorkGroup": "${athena_workgroup_name}",
+                "QueryExecutionContext": {
+                  "Database": "${gold_database_name}"
+                }
+              },
+              "ResultPath": null,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Athena.TooManyRequestsException",
+                    "Athena.InternalServerException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "Next": "DeleteMartPaymentMixMonth"
+            },
+            "DeleteMartPaymentMixMonth": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+              "Parameters": {
+                "QueryString.$": "States.Format('DELETE FROM ${gold_database_name}.mart_payment_mix WHERE year_month = \\'{}\\'', $.parsed.batch_month)",
+                "WorkGroup": "${athena_workgroup_name}",
+                "QueryExecutionContext": {
+                  "Database": "${gold_database_name}"
+                }
+              },
+              "ResultPath": null,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Athena.TooManyRequestsException",
+                    "Athena.InternalServerException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "Next": "InsertMartPaymentMixMonth"
+            },
+            "InsertMartPaymentMixMonth": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+              "Parameters": {
+                "QueryString": ${mart_payment_mix_insert_sql_json},
+                "ExecutionParameters.$": "States.Array($.mart_params.month_start_sql, $.mart_params.month_start_sql)",
+                "WorkGroup": "${athena_workgroup_name}",
+                "QueryExecutionContext": {
+                  "Database": "${gold_database_name}"
+                }
+              },
+              "ResultSelector": {
+                "QueryExecutionId.$": "$.QueryExecution.QueryExecutionId",
+                "State.$": "$.QueryExecution.Status.State"
+              },
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Athena.TooManyRequestsException",
+                    "Athena.InternalServerException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "EnsureMartRateCodeMixTable",
+          "States": {
+            "EnsureMartRateCodeMixTable": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+              "Parameters": {
+                "QueryString": ${mart_rate_code_mix_ddl_sql_json},
+                "WorkGroup": "${athena_workgroup_name}",
+                "QueryExecutionContext": {
+                  "Database": "${gold_database_name}"
+                }
+              },
+              "ResultPath": null,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Athena.TooManyRequestsException",
+                    "Athena.InternalServerException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "Next": "DeleteMartRateCodeMixMonth"
+            },
+            "DeleteMartRateCodeMixMonth": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+              "Parameters": {
+                "QueryString.$": "States.Format('DELETE FROM ${gold_database_name}.mart_rate_code_mix WHERE year_month = \\'{}\\'', $.parsed.batch_month)",
+                "WorkGroup": "${athena_workgroup_name}",
+                "QueryExecutionContext": {
+                  "Database": "${gold_database_name}"
+                }
+              },
+              "ResultPath": null,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Athena.TooManyRequestsException",
+                    "Athena.InternalServerException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "Next": "InsertMartRateCodeMixMonth"
+            },
+            "InsertMartRateCodeMixMonth": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+              "Parameters": {
+                "QueryString": ${mart_rate_code_mix_insert_sql_json},
+                "ExecutionParameters.$": "States.Array($.mart_params.month_start_sql, $.mart_params.month_start_sql)",
+                "WorkGroup": "${athena_workgroup_name}",
+                "QueryExecutionContext": {
+                  "Database": "${gold_database_name}"
+                }
+              },
+              "ResultSelector": {
+                "QueryExecutionId.$": "$.QueryExecution.QueryExecutionId",
+                "State.$": "$.QueryExecution.Status.State"
+              },
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Athena.TooManyRequestsException",
+                    "Athena.InternalServerException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "End": true
+            }
+          }
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "NotifyFailure"
+        }
+      ],
       "Next": "NotifySuccess"
     },
     "NotifySuccess": {
@@ -170,7 +580,7 @@
       "Parameters": {
         "TopicArn": "${sns_topic_arn}",
         "Subject.$": "States.Format('[taxi-etl] SUCCEEDED: {}', $.parsed.batch_month)",
-        "Message.$": "States.Format('Taxi ETL pipeline succeeded.\nBatch ID: {}\nBatch Month: {}\nInput: {}\nSilver clean rows: {} (rejected: {}, ratio: {})\nGold reconciliation report: s3://{}/{}', $.parsed.batch_id, $.parsed.batch_month, $.parsed.input_path, $.dq.report.rows_clean, $.dq.report.rows_rejected, $.dq.report.rejected_ratio, $.parsed.bucket, $.parsed.reconciliation_report_key)"
+        "Message.$": "States.Format('Taxi ETL pipeline succeeded.\nBatch ID: {}\nBatch Month: {}\nInput: {}\nSilver clean rows: {} (rejected: {}, ratio: {})\nGold reconciliation report: s3://{}/{}\nAnalytics marts refreshed: mart_daily_kpi, mart_hourly_demand, mart_payment_mix, mart_rate_code_mix', $.parsed.batch_id, $.parsed.batch_month, $.parsed.input_path, $.dq.report.rows_clean, $.dq.report.rows_rejected, $.dq.report.rejected_ratio, $.parsed.bucket, $.parsed.reconciliation_report_key)"
       },
       "ResultPath": "$.notification",
       "End": true
@@ -189,7 +599,7 @@
     "PipelineFailed": {
       "Type": "Fail",
       "Error": "TaxiEtlPipelineFailed",
-      "Cause": "Pipeline execution failed during Silver, DataQualityGate, or Gold; inspect SNS alert and Step Functions execution history."
+      "Cause": "Pipeline execution failed during Silver, DataQualityGate, Gold, or BuildMarts; inspect SNS alert and Step Functions execution history."
     }
   }
 }

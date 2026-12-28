@@ -53,18 +53,24 @@ module "glue_gold_job" {
 module "orchestration" {
   source = "../../modules/orchestration"
 
-  environment              = var.environment
-  aws_account_id           = var.aws_account_id
-  aws_region               = var.aws_region
-  data_lake_bucket_name    = module.data_lake.bucket_name
-  data_lake_bucket_arn     = module.data_lake.bucket_arn
-  silver_glue_job_name     = module.glue_silver_job.job_name
-  silver_glue_job_arn      = module.glue_silver_job.job_arn
-  gold_glue_job_name       = module.glue_gold_job.job_name
-  gold_glue_job_arn        = module.glue_gold_job.job_arn
-  alert_email              = coalesce(var.alert_email, var.budget_email)
-  enable_eventbridge_rule  = var.enable_eventbridge_rule
-  backfill_max_concurrency = var.backfill_max_concurrency
+  environment                     = var.environment
+  aws_account_id                  = var.aws_account_id
+  aws_region                      = var.aws_region
+  data_lake_bucket_name           = module.data_lake.bucket_name
+  data_lake_bucket_arn            = module.data_lake.bucket_arn
+  silver_database_name            = module.glue_catalog.silver_database_name
+  gold_database_name              = module.glue_catalog.gold_database_name
+  athena_workgroup_name           = module.athena_bi.workgroup_name
+  athena_workgroup_arn            = module.athena_bi.workgroup_arn
+  silver_glue_job_name            = module.glue_silver_job.job_name
+  silver_glue_job_arn             = module.glue_silver_job.job_arn
+  gold_glue_job_name              = module.glue_gold_job.job_name
+  gold_glue_job_arn               = module.glue_gold_job.job_arn
+  alert_email                     = coalesce(var.alert_email, var.budget_email)
+  enable_eventbridge_rule         = var.enable_eventbridge_rule
+  backfill_max_concurrency        = var.backfill_max_concurrency
+  enable_maintenance_schedule     = var.enable_maintenance_schedule
+  maintenance_schedule_expression = var.maintenance_schedule_expression
 }
 
 module "athena_bi" {

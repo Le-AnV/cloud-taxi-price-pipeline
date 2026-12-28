@@ -36,6 +36,7 @@ def test_orchestration_trust_policies_enforce_confused_deputy_conditions() -> No
         'data "aws_iam_policy_document" "sfn_assume_role"',
         'data "aws_iam_policy_document" "eventbridge_assume_role"',
         'data "aws_iam_policy_document" "sfn_backfill_assume_role"',
+        'data "aws_iam_policy_document" "sfn_maintenance_assume_role"',
     ):
         block = _extract_hcl_block(text, block_name)
         assert '"aws:SourceAccount"' in block, f"{block_name} missing aws:SourceAccount"
@@ -51,11 +52,12 @@ def test_orchestration_iam_has_no_wildcard_actions_and_scopes_core_resources() -
         r'resource\s+"aws_iam_role"\s+"[^"]+"\s*\{\s*name\s*=\s*"([^"]+)"',
         text,
     )
-    assert len(role_names) == 3
+    assert len(role_names) == 4
     for role_name in role_names:
         assert role_name.startswith("taxi-${var.environment}-")
 
     scoped_actions = (
+        "athena:StartQueryExecution",
         "glue:StartJobRun",
         "s3:GetObject",
         "s3:ListBucket",
@@ -72,6 +74,6 @@ def test_orchestration_iam_has_no_wildcard_actions_and_scopes_core_resources() -
 
 def test_validate_asl_script_passes_all_state_machines() -> None:
     asl_files = sorted(STATEMACHINE_DIR.glob("*.asl.json"))
-    assert len(asl_files) >= 2
+    assert len(asl_files) >= 3
     for path in asl_files:
         assert validate_asl_file(path) == [], f"ASL errors in {path.name}"
