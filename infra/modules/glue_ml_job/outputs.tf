@@ -37,3 +37,8 @@ output "benchmark_prefix_s3_uri" {
   description = "S3 prefix where benchmark reports and joblib artifacts are stored."
   value       = local.benchmark_prefix_uri
 }
+
+output "mlflow_prefix_s3_uri" {
+  description = "S3 prefix where MLflow tracking metadata and artifacts are stored."
+  value       = local.mlflow_prefix_uri
+}

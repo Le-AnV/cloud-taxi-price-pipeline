@@ -45,6 +45,15 @@ from taxi_ml.modeling import (
     heuristic_tariff,
 )
 from taxi_ml.preprocessing import assert_no_feature_leakage
+from taxi_ml.tracking import log_benchmark_to_mlflow, resolve_git_commit_sha
+
+
+def _parse_bool(val: str | bool | None) -> bool:
+    if isinstance(val, bool):
+        return val
+    if val is None:
+        return False
+    return str(val).strip().lower() in ("true", "1", "yes", "y")
 
 
 def _download_s3_prefix(s3_uri: str, local_dir: Path) -> None:
@@ -224,6 +233,11 @@ def run_full_benchmark(
     n_estimators: int = 1000,
     ablation_estimators: int = 300,
     ablation_max_rows: int = 500_000,
+    enable_mlflow: bool = False,
+    mlflow_tracking_uri: str | None = None,
+    mlflow_s3_prefix: str | None = None,
+    mlflow_experiment: str = "nyc-taxi-fare-prediction",
+    git_commit_sha: str | None = None,
 ) -> dict[str, Any]:
     """Run Task 3 benchmark: ablations, 5 models, CQR quantiles & segments."""
     feature_cols = list(ALL_FEATURE_COLUMNS)
@@ -458,20 +472,56 @@ def run_full_benchmark(
     if out_str.startswith("s3://"):
         with tempfile.TemporaryDirectory() as out_td:
             local_out = Path(out_td)
-            (local_out / "benchmark_report.json").write_text(
+            report_path = local_out / "benchmark_report.json"
+            champ_path = local_out / "champion_model.joblib"
+            quant_path = local_out / "quantile_models.joblib"
+            report_path.write_text(
                 json.dumps(report, indent=2, sort_keys=True), encoding="utf-8"
             )
-            joblib.dump(champion, local_out / "champion_model.joblib")
-            joblib.dump(quantile_bundle, local_out / "quantile_models.joblib")
+            joblib.dump(champion, champ_path)
+            joblib.dump(quantile_bundle, quant_path)
+            if enable_mlflow:
+                sha = resolve_git_commit_sha(git_commit_sha)
+                run_id = log_benchmark_to_mlflow(
+                    report,
+                    [report_path, champ_path, quant_path],
+                    tracking_uri=mlflow_tracking_uri,
+                    mlflow_s3_prefix=mlflow_s3_prefix,
+                    experiment_name=mlflow_experiment,
+                    git_commit_sha=sha,
+                )
+                report["mlflow_run_id"] = run_id
+                report["git_commit_sha"] = sha
+                report_path.write_text(
+                    json.dumps(report, indent=2, sort_keys=True), encoding="utf-8"
+                )
             _upload_dir_to_s3(local_out, out_str)
     else:
         local_out = Path(out_str)
         local_out.mkdir(parents=True, exist_ok=True)
-        (local_out / "benchmark_report.json").write_text(
+        report_path = local_out / "benchmark_report.json"
+        champ_path = local_out / "champion_model.joblib"
+        quant_path = local_out / "quantile_models.joblib"
+        report_path.write_text(
             json.dumps(report, indent=2, sort_keys=True), encoding="utf-8"
         )
-        joblib.dump(champion, local_out / "champion_model.joblib")
-        joblib.dump(quantile_bundle, local_out / "quantile_models.joblib")
+        joblib.dump(champion, champ_path)
+        joblib.dump(quantile_bundle, quant_path)
+        if enable_mlflow:
+            sha = resolve_git_commit_sha(git_commit_sha)
+            run_id = log_benchmark_to_mlflow(
+                report,
+                [report_path, champ_path, quant_path],
+                tracking_uri=mlflow_tracking_uri,
+                mlflow_s3_prefix=mlflow_s3_prefix,
+                experiment_name=mlflow_experiment,
+                git_commit_sha=sha,
+            )
+            report["mlflow_run_id"] = run_id
+            report["git_commit_sha"] = sha
+            report_path.write_text(
+                json.dumps(report, indent=2, sort_keys=True), encoding="utf-8"
+            )
 
     return report
 
@@ -499,6 +549,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--n-estimators", type=int, default=1000)
     parser.add_argument("--ablation-estimators", type=int, default=300)
     parser.add_argument("--random-state", type=int, default=42)
+    parser.add_argument("--enable-mlflow", nargs="?", const="true", default="false")
+    parser.add_argument("--mlflow-tracking-uri", default=None)
+    parser.add_argument("--mlflow-s3-prefix", default=None)
+    parser.add_argument("--mlflow-experiment", default="nyc-taxi-fare-prediction")
+    parser.add_argument("--git-commit-sha", default=None)
     args, _ = parser.parse_known_args(argv)
 
     if args.mode == "baseline":
@@ -515,6 +570,11 @@ def main(argv: list[str] | None = None) -> None:
             max_train_rows=args.max_train_rows,
             n_estimators=args.n_estimators,
             ablation_estimators=args.ablation_estimators,
+            enable_mlflow=_parse_bool(args.enable_mlflow),
+            mlflow_tracking_uri=args.mlflow_tracking_uri,
+            mlflow_s3_prefix=args.mlflow_s3_prefix,
+            mlflow_experiment=args.mlflow_experiment,
+            git_commit_sha=args.git_commit_sha,
         )
     print(json.dumps(summary, indent=2))
 
