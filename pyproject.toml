@@ -13,14 +13,16 @@ required-version = ">=0.13"
 default-groups = ["dev"]
 
 [tool.uv.workspace]
-members = ["inference"]
+members = ["inference", "src/taxi_features"]
 
 [tool.uv.sources]
 taxi-inference = { workspace = true }
+taxi-features = { workspace = true }
 
 [dependency-groups]
 dev = [
   "taxi-inference",
+  "taxi-features",
   "pytest>=8",
   "pytest-cov>=5",
   "respx>=0.21",

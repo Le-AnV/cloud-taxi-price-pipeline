@@ -22,7 +22,11 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
 COPY inference/pyproject.toml ./inference/pyproject.toml
+COPY src/taxi_features/pyproject.toml ./src/taxi_features/pyproject.toml
 RUN uv sync --locked --no-dev --no-install-workspace --package taxi-inference
+
+COPY src/taxi_features ./src/taxi_features
+RUN uv sync --locked --no-dev --no-editable --no-install-project --package taxi-inference
 
 COPY inference/backend ./backend
 COPY inference/models ./models

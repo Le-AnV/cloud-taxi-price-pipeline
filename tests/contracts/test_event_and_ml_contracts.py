@@ -8,7 +8,18 @@ from pathlib import Path
 import jsonschema
 import pytest
 import yaml
-from backend.services.prediction_service import FEATURE_COLUMNS
+from backend.services.prediction_service import (
+    FEATURE_CATEGORICAL_COLS,
+    FEATURE_COLUMNS,
+    FEATURE_NUMERIC_COLS,
+)
+
+from taxi_features.schema import (
+    ALL_FEATURE_COLUMNS,
+    CATEGORICAL_FEATURES,
+    FEATURE_CONTRACT_VERSION,
+    NUMERIC_FEATURES,
+)
 
 pytestmark = pytest.mark.contract
 
@@ -16,7 +27,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 S3_EVENT_SCHEMA = REPO_ROOT / "contracts" / "events" / "s3_ingest_event.schema.json"
 DQ_REPORT_SCHEMA = REPO_ROOT / "contracts" / "events" / "glue_job_dq_report.schema.json"
 MODEL_MANIFEST_SCHEMA = REPO_ROOT / "contracts" / "ml" / "model_manifest.schema.json"
-ML_FEATURES_CONTRACT = REPO_ROOT / "contracts" / "ml" / "fare_features_v2.yaml"
+ML_FEATURES_CONTRACT_V2 = REPO_ROOT / "contracts" / "ml" / "fare_features_v2.yaml"
+ML_FEATURES_CONTRACT_V3 = REPO_ROOT / "contracts" / "ml" / "fare_features_v3.yaml"
 
 
 def _load_json(path: Path) -> dict:
@@ -93,16 +105,34 @@ def test_model_manifest_schema_validation() -> None:
         jsonschema.validate(instance=invalid_manifest, schema=schema)
 
 
-def test_ml_fare_features_v2_matches_inference_feature_order_and_units() -> None:
-    spec = yaml.safe_load(ML_FEATURES_CONTRACT.read_text(encoding="utf-8"))
+def test_ml_fare_features_v2_legacy_contract_parses() -> None:
+    spec = yaml.safe_load(ML_FEATURES_CONTRACT_V2.read_text(encoding="utf-8"))
+    assert spec["version"] == "2.0.0"
+    assert len(spec["features"]) == 10
+
+
+def test_ml_fare_features_v3_matches_shared_package_and_inference() -> None:
+    spec = yaml.safe_load(ML_FEATURES_CONTRACT_V3.read_text(encoding="utf-8"))
+    assert spec["version"] == FEATURE_CONTRACT_VERSION
+    assert spec["timezone"] == "America/New_York"
+
     features = spec["features"]
     feature_names = [f["name"] for f in features]
+    assert len(feature_names) == 31
+    assert feature_names == list(ALL_FEATURE_COLUMNS)
     assert feature_names == FEATURE_COLUMNS
+
+    numeric_names = [f["name"] for f in features if f["role"] == "numeric"]
+    categorical_names = [f["name"] for f in features if f["role"] == "categorical"]
+    assert numeric_names == list(NUMERIC_FEATURES) == FEATURE_NUMERIC_COLS
+    assert categorical_names == list(CATEGORICAL_FEATURES) == FEATURE_CATEGORICAL_COLS
 
     by_name = {f["name"]: f for f in features}
     assert by_name["trip_distance_miles"]["unit"] == "miles"
     assert by_name["manhattan_dist"]["unit"] == "miles"
     assert by_name["haversine_dist"]["unit"] == "miles"
+    assert by_name["pickup_rot_x"]["unit"] == "miles"
+    assert by_name["pickup_dist_jfk"]["unit"] == "miles"
     assert by_name["weekday"]["dtype"] == "string"
     assert by_name["weekday"]["allowed_values"] == [
         "Monday",

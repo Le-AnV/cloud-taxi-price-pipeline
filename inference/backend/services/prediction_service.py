@@ -11,25 +11,17 @@ import pandas as pd
 from backend.config import Settings
 from backend.services.feature_engineering_service import EngineeredFeatures
 
+from taxi_features.schema import (
+    ALL_FEATURE_COLUMNS,
+    CATEGORICAL_FEATURES,
+    NUMERIC_FEATURES,
+)
+
 logger = logging.getLogger(__name__)
 
-FEATURE_NUMERIC_COLS = [
-    "trip_distance_miles",
-    "pickup_latitude",
-    "pickup_longitude",
-    "dropoff_latitude",
-    "dropoff_longitude",
-    "manhattan_dist",
-    "haversine_dist",
-]
-
-FEATURE_CATEGORICAL_COLS = [
-    "vendor_name",
-    "rate_code_name",
-    "weekday",
-]
-
-FEATURE_COLUMNS = FEATURE_NUMERIC_COLS + FEATURE_CATEGORICAL_COLS
+FEATURE_NUMERIC_COLS = list(NUMERIC_FEATURES)
+FEATURE_CATEGORICAL_COLS = list(CATEGORICAL_FEATURES)
+FEATURE_COLUMNS = list(ALL_FEATURE_COLUMNS)
 
 
 class PredictionService:
@@ -58,6 +50,6 @@ class PredictionService:
     def predict(self, features: EngineeredFeatures) -> float:
         """Predict fare amount from engineered features."""
 
-        frame = pd.DataFrame([features.__dict__], columns=FEATURE_COLUMNS)
+        frame = pd.DataFrame([features.to_dict()], columns=FEATURE_COLUMNS)
         prediction = self._pipeline.predict(frame)
         return float(prediction[0])
