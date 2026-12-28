@@ -167,3 +167,13 @@ output "ml_prepare_report_prefix_s3_uri" {
   description = "S3 prefix where ML preprocessing and drift JSON reports are written."
   value       = module.glue_ml_job.report_prefix_s3_uri
 }
+
+output "ml_train_glue_job_name" {
+  description = "Name of the ML benchmark/training Glue 5.0 job."
+  value       = module.glue_ml_job.train_job_name
+}
+
+output "ml_benchmark_prefix_s3_uri" {
+  description = "S3 prefix where benchmark reports and joblib artifacts are stored."
+  value       = module.glue_ml_job.benchmark_prefix_s3_uri
+}

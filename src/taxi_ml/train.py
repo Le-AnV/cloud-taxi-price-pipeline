@@ -1,18 +1,21 @@
-"""Reproducible CLI training entrypoint reading prepared Gold ML splits."""
+"""Reproducible CLI & AWS Glue 5.0 training/benchmarking entrypoint."""
 
 from __future__ import annotations
 
 import argparse
+import gc
 import json
+import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
+import joblib
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.linear_model import Ridge
-from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
 
@@ -22,31 +25,78 @@ from taxi_features.schema import (
     FEATURE_CONTRACT_VERSION,
     NUMERIC_FEATURES,
 )
+from taxi_ml.evaluation import (
+    evaluate_distance_sensitivity,
+    quantile_metrics,
+    regression_metrics,
+    segment_evaluation,
+)
+from taxi_ml.feature_selection import (
+    compute_val_permutation_importance,
+    run_group_ablation,
+    run_year_weight_ablation,
+)
+from taxi_ml.modeling import (
+    FareModelArtifact,
+    fit_huber_log1p,
+    fit_lgbm_point,
+    fit_lgbm_quantiles_cqr,
+    fit_xgb_log1p,
+    heuristic_tariff,
+)
 from taxi_ml.preprocessing import assert_no_feature_leakage
 
 
-def _heuristic_predict(df: pd.DataFrame) -> np.ndarray:
-    """Simple NYC TLC 2015-2016 tariff heuristic baseline."""
-    metered = 2.50 + 2.50 * df["trip_distance_miles"].to_numpy(dtype=np.float64)
-    return np.where(df["rate_code_name"].to_numpy() == "JFK", 52.0, metered)
+def _download_s3_prefix(s3_uri: str, local_dir: Path) -> None:
+    import boto3
+
+    parsed = urlparse(s3_uri)
+    bucket = parsed.netloc
+    prefix = parsed.path.lstrip("/").rstrip("/") + "/"
+    s3 = boto3.client("s3")
+    paginator = s3.get_paginator("list_objects_v2")
+    for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+        for obj in page.get("Contents", []):
+            key = obj["Key"]
+            rel = key[len(prefix) :]
+            if not rel or rel.endswith("/"):
+                continue
+            target = local_dir / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            s3.download_file(bucket, key, str(target))
 
 
-def _regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
-    rmse = float(root_mean_squared_error(y_true, y_pred))
-    mae = float(mean_absolute_error(y_true, y_pred))
-    r2 = float(r2_score(y_true, y_pred))
-    wape = float(np.sum(np.abs(y_true - y_pred)) / max(np.sum(np.abs(y_true)), 1e-9))
-    return {
-        "rmse": round(rmse, 6),
-        "mae": round(mae, 6),
-        "r2": round(r2, 6),
-        "wape": round(wape, 6),
-    }
+def _upload_dir_to_s3(local_dir: Path, s3_uri: str) -> None:
+    import boto3
+
+    parsed = urlparse(s3_uri)
+    bucket = parsed.netloc
+    prefix = parsed.path.lstrip("/").rstrip("/")
+    s3 = boto3.client("s3")
+    for file_path in sorted(local_dir.rglob("*")):
+        if not file_path.is_file():
+            continue
+        rel = file_path.relative_to(local_dir).as_posix()
+        key = f"{prefix}/{rel}" if prefix else rel
+        s3.upload_file(
+            str(file_path),
+            bucket,
+            key,
+            ExtraArgs={"ServerSideEncryption": "AES256"},
+        )
 
 
-def _load_split(dataset_dir: str, split_name: str) -> pd.DataFrame:
-    path = f"{dataset_dir.rstrip('/')}/{split_name}"
-    return pd.read_parquet(path)
+def _resolve_dataset_dir(dataset_dir: str, tmp_ctx: Path | None) -> Path:
+    if dataset_dir.startswith("s3://"):
+        if tmp_ctx is None:
+            raise ValueError("tmp_ctx required for S3 dataset download")
+        _download_s3_prefix(dataset_dir, tmp_ctx)
+        return tmp_ctx
+    return Path(dataset_dir)
+
+
+def _load_split(local_root: Path, split_name: str) -> pd.DataFrame:
+    return pd.read_parquet(local_root / split_name)
 
 
 def train_baselines(
@@ -55,18 +105,19 @@ def train_baselines(
     *,
     random_state: int = 42,
 ) -> dict[str, Any]:
-    """Train reproducible baseline models on prepared temporal Parquet splits."""
-    train_df = _load_split(dataset_dir, "train")
-    val_df = _load_split(dataset_dir, "val")
-    test_clean_df = _load_split(dataset_dir, "test_clean")
-    test_full_df = _load_split(dataset_dir, "test_full_valid")
+    """Train reproducible baseline models (retained for fast Task 2 regression)."""
+    with tempfile.TemporaryDirectory() as td:
+        root = _resolve_dataset_dir(dataset_dir, Path(td))
+        train_df = _load_split(root, "train")
+        val_df = _load_split(root, "val")
+        test_clean_df = _load_split(root, "test_clean")
+        test_full_df = _load_split(root, "test_full_valid")
 
     feature_cols = list(ALL_FEATURE_COLUMNS)
     assert_no_feature_leakage(feature_cols)
 
     x_train = train_df[feature_cols]
     y_train = train_df["fare_amount"].to_numpy(dtype=np.float64)
-
     eval_splits = {
         "val": val_df,
         "test_clean": test_clean_df,
@@ -85,16 +136,14 @@ def train_baselines(
         "models": {},
     }
 
-    # Baseline 0: Heuristic tariff
     results["models"]["heuristic_tariff"] = {
-        split_name: _regression_metrics(
+        split_name: regression_metrics(
             split_df["fare_amount"].to_numpy(dtype=np.float64),
-            _heuristic_predict(split_df),
+            heuristic_tariff(split_df),
         )
         for split_name, split_df in eval_splits.items()
     }
 
-    # Baseline 1: Ridge on log1p(fare_amount)
     ridge_pipe = Pipeline(
         steps=[
             (
@@ -115,14 +164,13 @@ def train_baselines(
     )
     ridge_pipe.fit(x_train, np.log1p(y_train))
     results["models"]["ridge_log1p"] = {
-        split_name: _regression_metrics(
+        split_name: regression_metrics(
             split_df["fare_amount"].to_numpy(dtype=np.float64),
             np.maximum(0.0, np.expm1(ridge_pipe.predict(split_df[feature_cols]))),
         )
         for split_name, split_df in eval_splits.items()
     }
 
-    # Baseline 2: HistGradientBoostingRegressor (sklearn reference before LightGBM)
     hgbr_pipe = Pipeline(
         steps=[
             (
@@ -152,7 +200,7 @@ def train_baselines(
     )
     hgbr_pipe.fit(x_train, y_train)
     results["models"]["hgbr_baseline"] = {
-        split_name: _regression_metrics(
+        split_name: regression_metrics(
             split_df["fare_amount"].to_numpy(dtype=np.float64),
             np.maximum(0.0, hgbr_pipe.predict(split_df[feature_cols])),
         )
@@ -167,9 +215,270 @@ def train_baselines(
     return results
 
 
+def run_full_benchmark(
+    dataset_dir: str,
+    output_dir: str | Path,
+    *,
+    random_state: int = 42,
+    max_train_rows: int | None = None,
+    n_estimators: int = 1000,
+    ablation_estimators: int = 300,
+    ablation_max_rows: int = 500_000,
+) -> dict[str, Any]:
+    """Run Task 3 benchmark: ablations, 5 models, CQR quantiles & segments."""
+    feature_cols = list(ALL_FEATURE_COLUMNS)
+    assert_no_feature_leakage(feature_cols)
+
+    with tempfile.TemporaryDirectory() as td:
+        root = _resolve_dataset_dir(dataset_dir, Path(td))
+        metadata: dict[str, Any] = {}
+        meta_path = root / "_metadata.json"
+        if meta_path.exists():
+            metadata = json.loads(meta_path.read_text(encoding="utf-8"))
+
+        train_df = _load_split(root, "train")
+        val_df = _load_split(root, "val")
+        test_clean_df = _load_split(root, "test_clean")
+        test_full_df = _load_split(root, "test_full_valid")
+
+    if max_train_rows is not None and len(train_df) > max_train_rows:
+        train_df = train_df.sample(
+            n=max_train_rows, random_state=random_state
+        ).reset_index(drop=True)
+
+    y_val = val_df["fare_amount"].to_numpy(dtype=np.float64)
+    y_test_clean = test_clean_df["fare_amount"].to_numpy(dtype=np.float64)
+    y_test_full = test_full_df["fare_amount"].to_numpy(dtype=np.float64)
+
+    # 1. Feature group ablation on validation split
+    group_ablation = run_group_ablation(
+        train_df,
+        val_df,
+        n_estimators=ablation_estimators,
+        max_rows=ablation_max_rows,
+        random_state=random_state,
+    )
+
+    # 2. 2015-01 weight ablation on validation split
+    best_w_2015, year_weight_ablation = run_year_weight_ablation(
+        train_df,
+        val_df,
+        feature_cols,
+        n_estimators=ablation_estimators,
+        max_rows=ablation_max_rows,
+        random_state=random_state,
+    )
+
+    is_2015 = (train_df["year_month"].astype(str) == "2015-01").to_numpy()
+    if best_w_2015 == 0.0 and np.any(~is_2015):
+        fit_df = train_df.loc[~is_2015].reset_index(drop=True)
+        fit_weight: np.ndarray | None = None
+    else:
+        fit_df = train_df
+        fit_weight = np.where(is_2015, best_w_2015, 1.0)
+    y_fit = fit_df["fare_amount"].to_numpy(dtype=np.float64)
+
+    # 3. Benchmark 5 candidate models strictly selecting champion by val.rmse
+    model_results: dict[str, dict[str, dict[str, float]]] = {}
+    artifacts: dict[str, FareModelArtifact] = {}
+
+    def _eval_preds(
+        val_pred: np.ndarray,
+        tc_pred: np.ndarray,
+        tf_pred: np.ndarray,
+    ) -> dict[str, dict[str, float]]:
+        return {
+            "val": regression_metrics(y_val, val_pred),
+            "test_clean": regression_metrics(y_test_clean, tc_pred),
+            "test_full_valid": regression_metrics(y_test_full, tf_pred),
+        }
+
+    model_results["heuristic_tariff"] = _eval_preds(
+        heuristic_tariff(val_df),
+        heuristic_tariff(test_clean_df),
+        heuristic_tariff(test_full_df),
+    )
+
+    huber_art = fit_huber_log1p(
+        fit_df, y_fit, feature_cols, sample_weight=fit_weight, random_state=random_state
+    )
+    artifacts[huber_art.name] = huber_art
+    model_results[huber_art.name] = _eval_preds(
+        huber_art.predict(val_df),
+        huber_art.predict(test_clean_df),
+        huber_art.predict(test_full_df),
+    )
+
+    lgbm_l2 = fit_lgbm_point(
+        fit_df,
+        y_fit,
+        val_df,
+        y_val,
+        feature_cols,
+        name="lgbm_log1p_l2",
+        objective="regression",
+        use_log1p=True,
+        sample_weight=fit_weight,
+        n_estimators=n_estimators,
+        random_state=random_state,
+    )
+    artifacts[lgbm_l2.name] = lgbm_l2
+    model_results[lgbm_l2.name] = _eval_preds(
+        lgbm_l2.predict(val_df),
+        lgbm_l2.predict(test_clean_df),
+        lgbm_l2.predict(test_full_df),
+    )
+
+    lgbm_huber = fit_lgbm_point(
+        fit_df,
+        y_fit,
+        val_df,
+        y_val,
+        feature_cols,
+        name="lgbm_huber",
+        objective="huber",
+        use_log1p=False,
+        sample_weight=fit_weight,
+        n_estimators=n_estimators,
+        random_state=random_state,
+    )
+    artifacts[lgbm_huber.name] = lgbm_huber
+    model_results[lgbm_huber.name] = _eval_preds(
+        lgbm_huber.predict(val_df),
+        lgbm_huber.predict(test_clean_df),
+        lgbm_huber.predict(test_full_df),
+    )
+
+    xgb_art = fit_xgb_log1p(
+        fit_df,
+        y_fit,
+        val_df,
+        y_val,
+        feature_cols,
+        sample_weight=fit_weight,
+        n_estimators=n_estimators,
+        random_state=random_state,
+    )
+    artifacts[xgb_art.name] = xgb_art
+    model_results[xgb_art.name] = _eval_preds(
+        xgb_art.predict(val_df),
+        xgb_art.predict(test_clean_df),
+        xgb_art.predict(test_full_df),
+    )
+
+    champion_name = min(artifacts.keys(), key=lambda k: model_results[k]["val"]["rmse"])
+    champion = artifacts[champion_name]
+    gc.collect()
+
+    # 4. Permutation importance on validation split
+    perm_importance = compute_val_permutation_importance(
+        champion,
+        val_df,
+        feature_cols,
+        sample_rows=min(50_000, len(val_df)),
+        n_repeats=3,
+        random_state=random_state,
+    )
+
+    # 5. Segment evaluation on test_clean & test_full_valid
+    champ_tc_pred = champion.predict(test_clean_df)
+    champ_tf_pred = champion.predict(test_full_df)
+    segments = {
+        "champion_test_clean": segment_evaluation(
+            test_clean_df, y_test_clean, champ_tc_pred
+        ),
+        "champion_test_full_valid": segment_evaluation(
+            test_full_df, y_test_full, champ_tf_pred
+        ),
+        "heuristic_test_clean": segment_evaluation(
+            test_clean_df, y_test_clean, heuristic_tariff(test_clean_df)
+        ),
+    }
+
+    # 6. OSRM distance sensitivity on up to 100k test_clean rows
+    sens_sample = (
+        test_clean_df.sample(n=100_000, random_state=random_state)
+        if len(test_clean_df) > 100_000
+        else test_clean_df
+    )
+    distance_sensitivity = evaluate_distance_sensitivity(
+        champion.predict,
+        sens_sample,
+        sens_sample["fare_amount"].to_numpy(dtype=np.float64),
+    )
+
+    # 7. LightGBM Quantile (p10/p50/p90) + Conformal Calibration (CQR)
+    quantile_bundle = fit_lgbm_quantiles_cqr(
+        fit_df,
+        y_fit,
+        val_df,
+        y_val,
+        feature_cols,
+        sample_weight=fit_weight,
+        n_estimators=min(500, n_estimators),
+        random_state=random_state,
+    )
+    raw_tc = quantile_bundle.predict_raw(test_clean_df)
+    cal_tc = quantile_bundle.predict_calibrated(test_clean_df)
+    raw_tf = quantile_bundle.predict_raw(test_full_df)
+    cal_tf = quantile_bundle.predict_calibrated(test_full_df)
+
+    quantile_report = {
+        "cqr_q_hat_usd": round(quantile_bundle.q_hat, 6),
+        "test_clean_raw": quantile_metrics(y_test_clean, *raw_tc),
+        "test_clean_cqr": quantile_metrics(y_test_clean, *cal_tc),
+        "test_full_valid_raw": quantile_metrics(y_test_full, *raw_tf),
+        "test_full_valid_cqr": quantile_metrics(y_test_full, *cal_tf),
+    }
+
+    report: dict[str, Any] = {
+        "feature_contract_version": FEATURE_CONTRACT_VERSION,
+        "feature_count": len(feature_cols),
+        "mart_iceberg_snapshot_id": metadata.get("mart_iceberg_snapshot_id", "unknown"),
+        "rows": {
+            "train_pool": len(train_df),
+            "train_used": len(fit_df),
+            "val": len(val_df),
+            "test_clean": len(test_clean_df),
+            "test_full_valid": len(test_full_df),
+        },
+        "feature_group_ablation_val": group_ablation,
+        "year_2015_weight_ablation_val": year_weight_ablation,
+        "selected_2015_weight": best_w_2015,
+        "models": model_results,
+        "champion_model": champion_name,
+        "champion_selection_criterion": "lowest val.rmse (no test peeking)",
+        "permutation_importance_val": perm_importance,
+        "segment_evaluation": segments,
+        "osrm_distance_sensitivity_test_clean": distance_sensitivity,
+        "quantile_cqr": quantile_report,
+    }
+
+    out_str = str(output_dir)
+    if out_str.startswith("s3://"):
+        with tempfile.TemporaryDirectory() as out_td:
+            local_out = Path(out_td)
+            (local_out / "benchmark_report.json").write_text(
+                json.dumps(report, indent=2, sort_keys=True), encoding="utf-8"
+            )
+            joblib.dump(champion, local_out / "champion_model.joblib")
+            joblib.dump(quantile_bundle, local_out / "quantile_models.joblib")
+            _upload_dir_to_s3(local_out, out_str)
+    else:
+        local_out = Path(out_str)
+        local_out.mkdir(parents=True, exist_ok=True)
+        (local_out / "benchmark_report.json").write_text(
+            json.dumps(report, indent=2, sort_keys=True), encoding="utf-8"
+        )
+        joblib.dump(champion, local_out / "champion_model.joblib")
+        joblib.dump(quantile_bundle, local_out / "quantile_models.joblib")
+
+    return report
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        description="Train baseline NYC Taxi fare models from prepared splits."
+        description="Train and benchmark NYC Taxi fare models from prepared splits."
     )
     parser.add_argument(
         "--dataset-dir",
@@ -178,17 +487,35 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--output-dir",
-        default="artifacts/ml_baseline",
-        help="Directory to write metrics.json.",
+        default="artifacts/ml_benchmark",
+        help="Local directory or S3 prefix for benchmark report and joblib artifacts.",
     )
+    parser.add_argument(
+        "--mode",
+        choices=("benchmark", "baseline"),
+        default="benchmark",
+    )
+    parser.add_argument("--max-train-rows", type=int, default=None)
+    parser.add_argument("--n-estimators", type=int, default=1000)
+    parser.add_argument("--ablation-estimators", type=int, default=300)
     parser.add_argument("--random-state", type=int, default=42)
-    args = parser.parse_args(argv)
+    args, _ = parser.parse_known_args(argv)
 
-    summary = train_baselines(
-        dataset_dir=args.dataset_dir,
-        output_dir=args.output_dir,
-        random_state=args.random_state,
-    )
+    if args.mode == "baseline":
+        summary = train_baselines(
+            dataset_dir=args.dataset_dir,
+            output_dir=args.output_dir,
+            random_state=args.random_state,
+        )
+    else:
+        summary = run_full_benchmark(
+            dataset_dir=args.dataset_dir,
+            output_dir=args.output_dir,
+            random_state=args.random_state,
+            max_train_rows=args.max_train_rows,
+            n_estimators=args.n_estimators,
+            ablation_estimators=args.ablation_estimators,
+        )
     print(json.dumps(summary, indent=2))
 
 

@@ -46,6 +46,7 @@ flowchart LR
 - **Legacy v2 feature contract (historical):** [contracts/ml/fare_features_v2.yaml](../../contracts/ml/fare_features_v2.yaml)
 - **Model manifest schema (Phase 6):** [contracts/ml/model_manifest.schema.json](../../contracts/ml/model_manifest.schema.json)
 - **FastAPI OpenAPI v1 snapshot (CI-enforced):** [contracts/api/openapi.v1.json](../../contracts/api/openapi.v1.json)
+- **Phase 6 AWS Glue benchmark results:** [docs/ml/benchmark-phase6.md](benchmark-phase6.md)
 
 ---
 
