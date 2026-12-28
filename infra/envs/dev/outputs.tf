@@ -152,3 +152,18 @@ output "iceberg_maintenance_failed_alarm_name" {
   description = "Name of the CloudWatch alarm for taxi-iceberg-maintenance ExecutionsFailed."
   value       = module.orchestration.iceberg_maintenance_failed_alarm_name
 }
+
+output "ml_prepare_glue_job_name" {
+  description = "Name of the ML feature preparation Glue 5.0 job."
+  value       = module.glue_ml_job.job_name
+}
+
+output "ml_prepare_dataset_prefix_s3_uri" {
+  description = "S3 prefix where stratified ML Parquet splits are written."
+  value       = module.glue_ml_job.dataset_prefix_s3_uri
+}
+
+output "ml_prepare_report_prefix_s3_uri" {
+  description = "S3 prefix where ML preprocessing and drift JSON reports are written."
+  value       = module.glue_ml_job.report_prefix_s3_uri
+}

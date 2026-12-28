@@ -85,3 +85,12 @@ module "athena_bi" {
   gold_database_name             = module.glue_catalog.gold_database_name
   bytes_scanned_cutoff_per_query = var.athena_bytes_scanned_cutoff
 }
+
+module "glue_ml_job" {
+  source = "../../modules/glue_ml_job"
+
+  environment           = var.environment
+  data_lake_bucket_name = module.data_lake.bucket_name
+  glue_role_arn         = module.iam_glue.role_arn
+  gold_database_name    = module.glue_catalog.gold_database_name
+}
