@@ -5,7 +5,7 @@ Human-readable catalog for the NYC Yellow Taxi Medallion Lakehouse. Machine-enfo
 ## Source Scope
 
 - **Dataset:** NYC TLC Yellow Taxi Trip Records
-- **Target files (4):** `2015-01`, `2016-01`, `2016-02`, `2016-03` (~47M total rows; all contain pickup/dropoff latitude and longitude)
+- **Target files (4):** `2015-01`, `2016-01`, `2016-02`, `2016-03` (`47,248,845` raw Bronze rows / `6.9 GiB` → `46,131,658` clean Silver & Gold trips; `1,117,187` [`2.36%`] quarantined in Silver; all contain pickup/dropoff latitude and longitude)
 - **Bronze S3 path contract:** `bronze/yellow_tripdata/year=YYYY/month=MM/yellow_tripdata_YYYY-MM.csv`
 
 ---
