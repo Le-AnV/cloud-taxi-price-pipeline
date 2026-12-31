@@ -4,16 +4,19 @@ Consolidated English specification for the NYC Yellow Taxi fare prediction model
 
 ## 1. Problem Statement & Scope
 
-- **Task:** Supervised regression predicting `fare_amount` (USD) before a trip begins.
-- **Value:** Give riders an immediate fare estimate and route preview from pickup/dropoff coordinates, vendor, and rate code.
-- **In scope:** Offline model training from Gold trip records, feature engineering, FastAPI inference API, and interactive React + Leaflet map UI.
-- **Out of scope:** Ride booking, driver matching/tracking, payment processing, and real-time traffic-aware ETA.
+- **Task:** Supervised regression predicting `fare_amount` (USD) with 80% CQR uncertainty intervals (`fare_low`, `fare_high`) and trip ETA (`predicted_duration_minutes`) before a trip begins.
+- **Value:** Give riders an immediate fare estimate, calibrated confidence interval, ETA, and OSRM route preview from pickup/dropoff coordinates, vendor, rate code, and optional departure time.
+- **In scope:** Offline multi-task model training from Gold trip records, shared 31-feature engineering, FastAPI inference API, and interactive React 19 + Leaflet map UI.
+- **Out of scope:** Ride booking, driver matching/tracking, payment processing, and live traffic-feed routing.
 
 ---
 
-## 2. Historical Baseline (`notebooks/machine-learning.ipynb`)
+## 2. Diagnostic Notebooks & Historical Baseline
 
-The initial baseline models were trained in `notebooks/machine-learning.ipynb` on a 5% sample (`1,886,177` rows) of the legacy Gold dataset using an 80/20 random split (`random_state=42`) and a `scikit-learn` `ColumnTransformer` (`StandardScaler` for linear models / `"passthrough"` for trees + `OneHotEncoder(handle_unknown="ignore")`).
+- **Active v2 showcase notebooks (executed against live S3 reports):**
+  - `notebooks/01_lakehouse_eda_and_dq_v2.ipynb` — Bronze→Silver DQ funnel, feature distributions, hourly demand profile, and Monthly PSI Drift heatmap.
+  - `notebooks/02_ml_benchmark_and_diagnostics_v2.ipynb` — Ablations, Fare/ETA/Demand benchmarks, segment errors, OSRM sensitivity, 80% CQR bands, and fare anomalies.
+- **Historical v1 baseline (archived; replaced by Glue 5.0 + v2 notebooks):** trained on a 5% sample (`1,886,177` rows) of the legacy Gold dataset using an 80/20 random split (`random_state=42`) and a `scikit-learn` `ColumnTransformer` (`StandardScaler` for linear models / `"passthrough"` for trees + `OneHotEncoder(handle_unknown="ignore")`).
 
 | Model | MSE | RMSE (USD) | MAE (USD) | R² |
 |---|---:|---:|---:|---:|
@@ -21,7 +24,9 @@ The initial baseline models were trained in `notebooks/machine-learning.ipynb` o
 | **Random Forest** (`n_estimators=100, max_depth=10, min_samples_leaf=2`, fallback) | 2.437806 | 1.561347 | 1.100569 | 0.807526 |
 | **Linear Regression** | 2.678847 | 1.636718 | 1.167031 | 0.788495 |
 
-> **Current Production Model (Phase 6):** AWS Glue 5.0 champion `lgbm_log1p_l2` trained on 31 shared features (`fare_features_v3.yaml`) with strict temporal splitting achieves **`test_clean` RMSE `$1.8841` / MAE `$1.0012` / R² `0.9677`**, `Standard Rate` RMSE **`$1.5139` / R² `0.9643`**, and **CQR `79.33%` interval coverage** (`$2.60` median width, `0.00%` crossing rate). See [benchmark-phase6.md](benchmark-phase6.md) for the full report.
+> **Current Production Models (Phases 6–7):**
+> - **Fare (Phase 6):** AWS Glue 5.0 champion `lgbm_log1p_l2` trained on 31 shared features (`fare_features_v3.yaml`) with strict temporal splitting achieves **`test_clean` RMSE `$1.8841` / MAE `$1.0012` / R² `0.9677`**, `Standard Rate` RMSE **`$1.5139` / R² `0.9643`**, and **CQR `79.33%` interval coverage** (`$2.60` median width, `0.00%` crossing rate), served from `models/fare/v1/` (`model.joblib` + `quantiles.joblib`). See [benchmark-phase6.md](benchmark-phase6.md).
+> - **ETA (Phase 7):** AWS Glue 5.0 champion `xgb_eta_hist_log1p` achieves **`test_clean` RMSE `4.0486 min` / R² `0.8512`** and **CQR `79.22%` interval coverage**, served from `models/eta/v1/`. See [extensions-phase7.md](extensions-phase7.md).
 
 ---
 
@@ -38,17 +43,18 @@ flowchart LR
 ```
 
 ### Responsibilities
-- **Frontend (`inference/frontend/`):** Renders an OpenStreetMap/Leaflet map centered on NYC, restricts pickup/dropoff selection to NYC bounds, sends raw coordinates + `vendor_name` + `rate_code_name`, and displays the returned route and fare. Performs zero feature engineering.
+- **Frontend (`inference/frontend/`):** Renders a desaturated OpenStreetMap/Leaflet map locked strictly to North America / NYC Tri-State bounds, smooth fractional zoom dock, collapsible **NYC Medallion Floating** estimator panel, 4 popular NYC route presets, swap/reset, departure time presets (`pickup_datetime`), and live `/api/v1/health` status badge. Performs zero feature engineering.
 - **Backend (`inference/backend/`):**
-  - `GET /api/v1/health`: liveness check returning `{"status": "ok", "model_version": "...", "model_source": "..."}`.
-  - `POST /api/v1/predict`: validates `PredictRequest`, calls `RoutingService` (OSRM, 10s timeout), builds the 31 ordered model features via `taxi_features` (`FeatureEngineeringService`), runs `PredictionService.predict()` using the model loaded once at startup via `lifespan` (S3 Model Registry `v1` with local fallback), and returns `PredictResponse` (`predicted_fare`, `trip_distance_miles`, `currency: "USD"`, `route_geometry`).
+  - `GET /api/v1/health`: liveness check returning `model_version`, `model_source`, `eta_model_version`, `eta_model_source`, and `fare_quantiles_loaded`.
+  - `POST /api/v1/predict`: validates `PredictRequest` (optional `pickup_datetime`), calls `RoutingService` (OSRM, 10s timeout), builds the 31 ordered model features via `taxi_features`, scores cached startup artifacts (`models/fare/v1/model.joblib`, `models/fare/v1/quantiles.joblib`, `models/eta/v1/model.joblib` with separate cache directories and graceful fallback), and returns `PredictResponse` (`predicted_fare`, `fare_low`, `fare_high`, `confidence_level`, `predicted_duration_minutes`, `trip_distance_miles`, `currency: "USD"`, `route_geometry`).
 
 ### Authoritative Contracts
-- **Active v3 feature contract (Phase 6):** [contracts/ml/fare_features_v3.yaml](../../contracts/ml/fare_features_v3.yaml) (31 features shared via `src/taxi_features`)
+- **Active v3 feature contract (Phases 6–7):** [contracts/ml/fare_features_v3.yaml](../../contracts/ml/fare_features_v3.yaml) (31 features shared via `src/taxi_features`)
 - **Legacy v2 feature contract (historical):** [contracts/ml/fare_features_v2.yaml](../../contracts/ml/fare_features_v2.yaml)
-- **Model manifest schema (Phase 6):** [contracts/ml/model_manifest.schema.json](../../contracts/ml/model_manifest.schema.json)
+- **Model manifest schema:** [contracts/ml/model_manifest.schema.json](../../contracts/ml/model_manifest.schema.json)
 - **FastAPI OpenAPI v1 snapshot (CI-enforced):** [contracts/api/openapi.v1.json](../../contracts/api/openapi.v1.json)
 - **Phase 6 AWS Glue benchmark results:** [docs/ml/benchmark-phase6.md](benchmark-phase6.md)
+- **Phase 7 ML extensions (ETA, Demand, Anomaly, PSI):** [docs/ml/extensions-phase7.md](extensions-phase7.md)
 
 ---
 

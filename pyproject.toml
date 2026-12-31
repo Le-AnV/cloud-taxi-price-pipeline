@@ -46,10 +46,11 @@ ml = [
   "xgboost>=2.1",
   "mlflow-skinny>=2.16,<3",
   "joblib>=1.4",
-  "matplotlib",
-  "seaborn",
-  "jupyterlab",
-  "ipykernel",
+]
+notebooks = [
+  "matplotlib>=3.9",
+  "seaborn>=0.13",
+  "ipykernel>=6.29",
 ]
 
 [tool.ruff]

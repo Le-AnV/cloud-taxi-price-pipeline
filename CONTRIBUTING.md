@@ -16,22 +16,23 @@ Run all commands from the repository root (`cloud-taxi-price-pipeline/`):
 # Bootstrap .venv with dev + taxi-inference dependencies
 uv sync
 
-# Install optional ETL (PySpark 3.5, boto3) or ML (JupyterLab, matplotlib) groups
+# Install optional ETL, ML, or Notebooks groups
 uv sync --group etl
 uv sync --group ml
+uv sync --group ml --group notebooks
 
 # Lint and format check
 uv run ruff check .
 uv run ruff format --check .
 
 # Run all non-Spark unit + contract tests
-uv run pytest -m "not spark"
+uv run python -m pytest -m "not spark"
 
 # Run contract tests only
-uv run pytest -m contract
+uv run python -m pytest -m contract
 
 # Run local PySpark + Iceberg ETL tests (requires Java 17)
-uv run --group etl pytest -m spark
+uv run --group etl python -m pytest -m spark
 
 # Install local git pre-commit hooks (one-time)
 uv run pre-commit install
