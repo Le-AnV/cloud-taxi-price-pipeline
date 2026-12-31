@@ -11,6 +11,11 @@ s3://taxi-dev-lake-<ACCOUNT_ID>/bronze/yellow_tripdata/year=2016/month=02/yellow
 s3://taxi-dev-lake-<ACCOUNT_ID>/bronze/yellow_tripdata/year=2016/month=03/yellow_tripdata_2016-03.csv
 ```
 
+## Data Sources
+
+- **Kaggle mirror (exact 4 legacy lat/lon CSVs):** [NYC Yellow Taxi Trip Data (Elemento)](https://www.kaggle.com/datasets/elemento/nyc-yellow-taxi-trip-data)
+- **Official upstream source:** [NYC TLC Trip Record Data](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)
+
 ## Uploading Without Persisting Data Locally
 
 To avoid keeping multi-gigabyte CSV datasets on local disk:

@@ -4,7 +4,7 @@ Human-readable catalog for the NYC Yellow Taxi Medallion Lakehouse. Machine-enfo
 
 ## Source Scope
 
-- **Dataset:** NYC TLC Yellow Taxi Trip Records
+- **Dataset:** [Kaggle — NYC Yellow Taxi Trip Data (Elemento)](https://www.kaggle.com/datasets/elemento/nyc-yellow-taxi-trip-data) (upstream: [NYC TLC Trip Record Data](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page))
 - **Target files (4):** `2015-01`, `2016-01`, `2016-02`, `2016-03` (`47,248,845` raw Bronze rows / `6.9 GiB` → `46,131,658` clean Silver & Gold trips; `1,117,187` [`2.36%`] quarantined in Silver; all contain pickup/dropoff latitude and longitude)
 - **Bronze S3 path contract:** `bronze/yellow_tripdata/year=YYYY/month=MM/yellow_tripdata_YYYY-MM.csv`
 
@@ -117,9 +117,20 @@ Produced by `src/taxi_ml/prepare.py` (AWS Glue 5.0 job `taxi-dev-ml-prepare`) co
 
 - **Grain:** *1 row = 1 Tier-1 valid taxi trip* (excludes voided/dispute/no-charge/unknown payment types, unknown rate codes, `fare_amount < $2.50`, distance outside `[0.05, 60]` mi, and out-of-NYC coordinates).
 - **Partitioning:** `year_month` (`2015-01`, `2016-01`, `2016-02`, `2016-03`), Iceberg v2 with `zstd` compression.
-- **Metadata & target columns:** `trip_id`, `pickup_datetime`, `year_month`, `split`, `distance_bucket` (`lt_1mi`, `1_3mi`, `3_10mi`, `gt_10mi`), `is_metered_or_flat_rate` (`0` for `Negotiated Fare`, `1` otherwise), `is_clean_train_eligible` (Tier-2 physical consistency flag: `trip_distance >= 0.85 * haversine`, speed in `[1, 75]` mph, `fare <= $250`, standard-rate meter sanity), `fare_amount`.
+- **Metadata & target columns:** `trip_id`, `pickup_datetime`, `year_month`, `split`, `distance_bucket` (`lt_1mi`, `1_3mi`, `3_10mi`, `gt_10mi`), `is_metered_or_flat_rate` (`0` for `Negotiated Fare`, `1` otherwise), `is_clean_train_eligible` (Tier-2 physical consistency flag: `trip_distance >= 0.85 * haversine`, speed in `[1, 75]` mph, `fare <= $250`, standard-rate meter sanity), `fare_amount`, `duration_minutes` (ETA target; prohibited as an input feature).
 - **Feature columns (31):** Exact ordered columns of `taxi_features.ALL_FEATURE_COLUMNS` (zero post-trip leakage).
 - **Strict temporal split:**
   - `train`: `2015-01`, `2016-01`, and `2016-02-01..2016-02-14` (`is_clean_train_eligible = 1`)
   - `val`: `2016-02-15..2016-02-29` (`is_clean_train_eligible = 1`)
   - `test`: `2016-03-01..2016-03-31` (exported as both `test_clean` and full Tier-1 `test_full_valid`)
+
+---
+
+## 6. Fare Anomaly Mart (`taxi_gold.mart_fare_anomaly`, Apache Iceberg)
+
+Produced by `src/taxi_ml/anomaly.py` (mode `anomaly` / `extensions`) and loaded into Iceberg via `scripts/run_fare_anomaly_mart.py` (`sql/athena/ddl/mart_fare_anomaly.sql`).
+
+- **Grain:** *1 row = 1 flagged anomalous taxi trip* (`32,008` flagged across `1,500,000` scored trips — `2.13%`).
+- **Partitioning:** `year_month` (stored under `s3://<bucket>/gold/marts/mart_fare_anomaly/`).
+- **Detection methods:** per-rate-code robust residual z-score (`|z| >= 3.5` and `|residual| >= $5.00`) plus multivariate `IsolationForest` (`contamination = 0.01`).
+- **Key columns:** `trip_id`, `pickup_datetime`, `year_month`, `pickup_hour`, `weekday`, `vendor_name`, `rate_code_name`, `distance_bucket`, `pickup_latitude`, `pickup_longitude`, `dropoff_latitude`, `dropoff_longitude`, `trip_distance_miles`, `duration_minutes`, `fare_amount`, `predicted_fare_amount`, `fare_residual`, `abs_fare_residual`, `residual_zscore`, `isolation_score`, `is_residual_anomaly`, `is_iforest_anomaly`, `anomaly_type`, `severity`, `scored_at`.

@@ -15,9 +15,11 @@ Versioned Amazon Athena Engine v3 DDL and DML for analytics views and Apache Ice
 | `sql/athena/mart_hourly_demand.sql` | Parameterized monthly `INSERT INTO` refresh with partition-pruning `pickup_datetime` range filter |
 | `sql/athena/mart_payment_mix.sql` | Parameterized monthly `INSERT INTO` refresh with partition-pruning `pickup_datetime` range filter |
 | `sql/athena/mart_rate_code_mix.sql` | Parameterized monthly `INSERT INTO` refresh with partition-pruning `pickup_datetime` range filter |
-| `sql/athena/mart_ml_trip_features.sql` | Planned ML feature mart (**Phase 6**) |
+| `sql/athena/maintenance.sql` | Weekly Iceberg `OPTIMIZE` + `VACUUM` statements across Silver and Gold tables |
+| `sql/athena/ddl/mart_fare_anomaly.sql` | Iceberg DDL for Phase 7 flagged fare anomalies (`year_month` partitioned) |
+| `sql/athena/monthly_psi_drift.sql` | Single-scan Athena Engine v3 multi-array `UNNEST` PSI drift monitoring (9 features × 4 months) |
 
-## Usage (`scripts/run_athena_marts.py`)
+## Usage (`scripts/run_athena_marts.py`, `run_fare_anomaly_mart.py`, `run_monthly_psi_drift.py`)
 
 Run against the cost-bounded `taxi-dev-bi` workgroup (enforced 10 GiB per-query scan limit):
 
@@ -36,4 +38,10 @@ uv run --group etl python scripts/run_athena_marts.py \
 
 # Manual Iceberg compaction & vacuum across Silver and Gold tables
 uv run --group etl python scripts/run_athena_marts.py --maintain
+
+# Load Phase 7 fare anomaly Iceberg mart from staging Parquet
+uv run python scripts/run_fare_anomaly_mart.py --bucket <data-lake-bucket>
+
+# Run single-scan Athena Engine v3 Monthly PSI Drift report
+uv run python scripts/run_monthly_psi_drift.py --bucket <data-lake-bucket>
 ```

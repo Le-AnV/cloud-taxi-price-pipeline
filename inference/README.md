@@ -45,14 +45,21 @@ Build from the **repository root** (required so `pyproject.toml` and `uv.lock` a
 
 ```bash
 docker build -f inference/Dockerfile -t nyc-taxi-inference .
-docker run --rm -p 8000:8000 nyc-taxi-inference
+docker run --rm -p 8000:8000 \
+  -e MODEL_REGISTRY_S3_URI=s3://<bucket>/models/fare \
+  -e MODEL_VERSION=v1 \
+  -e ETA_MODEL_REGISTRY_S3_URI=s3://<bucket>/models/eta \
+  -e ETA_MODEL_VERSION=v1 \
+  -e ENABLE_FARE_QUANTILES=true \
+  -e AWS_REGION=us-east-1 \
+  nyc-taxi-inference
 ```
 
-Open `http://localhost:8000` in the browser. The built React UI is served from the same container and the API is available under `http://localhost:8000/api/v1`.
+Open `http://localhost:8000` in the browser. The built React 19 UI is served from the same container and the API is available under `http://localhost:8000/api/v1`.
 
 ## Notes
 
-- The frontend only sends raw coordinates, `vendor_name`, and `rate_code_name`.
-- The backend performs OSRM routing, 31-feature engineering via shared `taxi_features` (`fare_features_v3.yaml`), and model inference.
-- At startup (`lifespan`), FastAPI loads the champion model once from the S3 Model Registry (`MODEL_REGISTRY_S3_URI` + `MODEL_VERSION`, falling back to local artifacts in `models/` for offline dev) and exposes `model_version` and `model_source` on `GET /api/v1/health`.
+- The frontend (**NYC Medallion Floating UI**) uses keyless OpenStreetMap tiles locked to North America / NYC Tri-State bounds, smooth fractional zoom controls, collapsible estimator panel, 4 preset NYC routes, departure time presets (`pickup_datetime`), pickup/dropoff swap & reset, and an 80% CQR fare interval bar.
+- The backend performs OSRM routing, 31-feature engineering via shared `taxi_features` (`fare_features_v3.yaml`), and cached startup model inference.
+- At startup (`lifespan`), FastAPI loads Fare (`models/fare/v1/model.joblib`), optional 80% CQR quantiles (`models/fare/v1/quantiles.joblib`), and optional ETA (`models/eta/v1/model.joblib`, separate cache dir) once from S3 with local offline fallback, exposing `model_version`, `model_source`, `eta_model_version`, `eta_model_source`, and `fare_quantiles_loaded` on `GET /api/v1/health`.
 - After changing any FastAPI route or Pydantic schema, regenerate the OpenAPI contract with `PYTHONPATH=src:inference uv run python scripts/export_openapi.py`.
