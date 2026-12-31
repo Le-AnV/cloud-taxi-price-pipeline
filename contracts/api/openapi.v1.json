@@ -17,6 +17,26 @@
       "HealthResponse": {
         "description": "Health check response including loaded model metadata.",
         "properties": {
+          "eta_model_source": {
+            "default": "none",
+            "enum": [
+              "s3",
+              "local",
+              "none"
+            ],
+            "title": "Eta Model Source",
+            "type": "string"
+          },
+          "eta_model_version": {
+            "default": "unloaded",
+            "title": "Eta Model Version",
+            "type": "string"
+          },
+          "fare_quantiles_loaded": {
+            "default": false,
+            "title": "Fare Quantiles Loaded",
+            "type": "boolean"
+          },
           "model_source": {
             "enum": [
               "s3",
@@ -59,6 +79,19 @@
             "title": "Dropoff Longitude",
             "type": "number"
           },
+          "pickup_datetime": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional pickup timestamp (ISO-8601). Naive timestamps are treated as America/New_York; defaults to current NYC time.",
+            "title": "Pickup Datetime"
+          },
           "pickup_latitude": {
             "maximum": 90.0,
             "minimum": -90.0,
@@ -96,11 +129,64 @@
       "PredictResponse": {
         "description": "Prediction response payload.",
         "properties": {
+          "confidence_level": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nominal coverage level of [fare_low, fare_high] when CQR quantiles are loaded.",
+            "title": "Confidence Level"
+          },
           "currency": {
             "const": "USD",
             "default": "USD",
             "title": "Currency",
             "type": "string"
+          },
+          "fare_high": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upper bound (p90) of the conformalized 80% fare interval in USD.",
+            "title": "Fare High"
+          },
+          "fare_low": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lower bound (p10) of the conformalized 80% fare interval in USD.",
+            "title": "Fare Low"
+          },
+          "predicted_duration_minutes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Predicted trip duration (ETA) in minutes when the ETA model is loaded.",
+            "title": "Predicted Duration Minutes"
           },
           "predicted_fare": {
             "title": "Predicted Fare",
@@ -179,7 +265,7 @@
   "paths": {
     "/api/v1/health": {
       "get": {
-        "description": "Health endpoint exposing loaded model version and source.",
+        "description": "Health endpoint exposing loaded model versions, sources, and CQR status.",
         "operationId": "healthcheck_api_v1_health_get",
         "responses": {
           "200": {
