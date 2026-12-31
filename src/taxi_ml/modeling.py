@@ -181,6 +181,7 @@ def fit_lgbm_point(
     num_leaves: int = 127,
     learning_rate: float = 0.05,
     min_child_samples: int = 100,
+    min_fare: float = 2.50,
     random_state: int = 42,
 ) -> FareModelArtifact:
     """Fit a LightGBM regressor with early stopping on validation split."""
@@ -230,6 +231,7 @@ def fit_lgbm_point(
         model=model,
         use_log1p=use_log1p,
         smearing_factor=smearing,
+        min_fare=min_fare,
     )
 
 
@@ -244,6 +246,7 @@ def fit_xgb_log1p(
     n_estimators: int = 1000,
     max_depth: int = 8,
     learning_rate: float = 0.05,
+    min_fare: float = 2.50,
     random_state: int = 42,
 ) -> FareModelArtifact:
     """Fit an XGBoost hist regressor on log1p(fare_amount) with early stopping."""
@@ -285,6 +288,7 @@ def fit_xgb_log1p(
         model=model,
         use_log1p=True,
         smearing_factor=smearing,
+        min_fare=min_fare,
     )
 
 
@@ -300,6 +304,7 @@ def fit_lgbm_quantiles_cqr(
     num_leaves: int = 63,
     learning_rate: float = 0.05,
     min_child_samples: int = 150,
+    min_fare: float = 2.50,
     random_state: int = 42,
 ) -> QuantileModelBundle:
     """Fit LightGBM p10/p50/p90 quantile models and calibrate CQR margin on val."""
@@ -348,4 +353,5 @@ def fit_lgbm_quantiles_cqr(
         model_p50=models[0.50],
         model_p90=models[0.90],
         q_hat=q_hat,
+        min_fare=min_fare,
     )

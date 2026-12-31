@@ -239,6 +239,76 @@ def log_benchmark_to_mlflow(
     return _run_with_uri(tracking_uri)
 
 
+def log_extension_run_to_mlflow(
+    metrics: dict[str, float],
+    params: dict[str, Any],
+    tags: dict[str, str],
+    artifact_paths: Sequence[Path],
+    *,
+    tracking_uri: str | None = None,
+    mlflow_s3_prefix: str | None = None,
+    experiment_name: str,
+    git_commit_sha: str | None = None,
+    run_name: str | None = None,
+) -> str:
+    """Log Phase 7 extension runs (ETA, demand, anomaly) to serverless S3 MLflow."""
+    import mlflow
+
+    commit_sha = resolve_git_commit_sha(git_commit_sha)
+    s3_prefix = mlflow_s3_prefix.rstrip("/") if mlflow_s3_prefix else None
+    artifact_location = f"{s3_prefix}/artifacts" if s3_prefix else None
+
+    def _run_with_uri(uri: str) -> str:
+        mlflow.set_tracking_uri(uri)
+        client = mlflow.MlflowClient(tracking_uri=uri)
+        exp = client.get_experiment_by_name(experiment_name)
+        if exp is None:
+            exp_id = client.create_experiment(
+                name=experiment_name,
+                artifact_location=artifact_location,
+            )
+        else:
+            exp_id = exp.experiment_id
+
+        with mlflow.start_run(experiment_id=exp_id, run_name=run_name) as run:
+            if params:
+                mlflow.log_params(params)
+            merged_tags = {
+                "git_commit_sha": commit_sha,
+                "python_version": platform.python_version(),
+                "scikit_learn_version": _pkg_version("scikit-learn"),
+                "lightgbm_version": _pkg_version("lightgbm"),
+                "xgboost_version": _pkg_version("xgboost"),
+                **tags,
+            }
+            mlflow.set_tags(merged_tags)
+            finite_metrics = {
+                k: num
+                for k, v in metrics.items()
+                if (num := _safe_float(v)) is not None
+            }
+            if finite_metrics:
+                mlflow.log_metrics(finite_metrics)
+            for path in artifact_paths:
+                if path.exists():
+                    mlflow.log_artifact(str(path))
+            return str(run.info.run_id)
+
+    if s3_prefix and not tracking_uri:
+        mlruns_s3 = f"{s3_prefix}/mlruns"
+        with tempfile.TemporaryDirectory() as td:
+            local_mlruns = Path(td) / "mlruns"
+            local_mlruns.mkdir(parents=True, exist_ok=True)
+            _sync_s3_to_local(mlruns_s3, local_mlruns)
+            run_id = _run_with_uri(local_mlruns.as_uri())
+            _sync_local_to_s3(local_mlruns, mlruns_s3)
+            return run_id
+
+    if not tracking_uri:
+        tracking_uri = Path("mlruns").resolve().as_uri()
+    return _run_with_uri(tracking_uri)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Log an existing benchmark directory (local or S3) to MLflow."

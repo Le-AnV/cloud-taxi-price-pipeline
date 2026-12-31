@@ -11,7 +11,6 @@ from typing import Any
 from urllib.parse import urlparse
 
 import joblib
-import jsonschema
 
 from taxi_features.schema import FEATURE_CONTRACT_VERSION
 
@@ -28,16 +27,23 @@ def export_serving_payload(
     *,
     model_name: str,
     model_version: str,
+    target_name: str = "fare_amount",
 ) -> dict[str, Any]:
     """Extract a self-contained dict with zero taxi_ml class references."""
     if isinstance(artifact, dict) and artifact.get("artifact_format") == (
         "taxi_fare_serving_v1"
     ):
-        return {**artifact, "model_name": model_name, "model_version": model_version}
+        return {
+            **artifact,
+            "model_name": model_name,
+            "model_version": model_version,
+            "target_name": target_name,
+        }
     return {
         "artifact_format": "taxi_fare_serving_v1",
         "model_name": model_name,
         "model_version": model_version,
+        "target_name": target_name,
         "feature_contract_version": FEATURE_CONTRACT_VERSION,
         "feature_columns": list(artifact.feature_columns),
         "preprocessor": artifact.preprocessor,
@@ -81,6 +87,8 @@ def build_and_validate_manifest(
     if mlflow_run_id:
         manifest["mlflow_run_id"] = str(mlflow_run_id)
 
+    import jsonschema
+
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     jsonschema.Draft202012Validator(schema).validate(manifest)
     return manifest
@@ -117,6 +125,9 @@ def publish_model_version(
     model_version: str = "v1",
     model_name: str = "nyc-taxi-fare-lgbm",
     scikit_learn_version: str = "1.6.1",
+    report_filename: str = "benchmark_report.json",
+    artifact_filename: str = "champion_model.joblib",
+    target_name: str = "fare_amount",
 ) -> dict[str, Any]:
     """Export serving payload + validated manifest.json to local or S3 registry."""
     bench_str = benchmark_dir.rstrip("/")
@@ -131,18 +142,21 @@ def publish_model_version(
     with tempfile.TemporaryDirectory() as td:
         work = Path(td)
         if bench_str.startswith("s3://"):
-            report_in = work / "benchmark_report.json"
-            champ_in = work / "champion_model.joblib"
-            _download_s3_file(f"{bench_str}/benchmark_report.json", report_in)
-            _download_s3_file(f"{bench_str}/champion_model.joblib", champ_in)
+            report_in = work / report_filename
+            champ_in = work / artifact_filename
+            _download_s3_file(f"{bench_str}/{report_filename}", report_in)
+            _download_s3_file(f"{bench_str}/{artifact_filename}", champ_in)
         else:
-            report_in = Path(bench_str) / "benchmark_report.json"
-            champ_in = Path(bench_str) / "champion_model.joblib"
+            report_in = Path(bench_str) / report_filename
+            champ_in = Path(bench_str) / artifact_filename
 
         report = json.loads(report_in.read_text(encoding="utf-8"))
         champion_art = joblib.load(champ_in)
         serving_payload = export_serving_payload(
-            champion_art, model_name=model_name, model_version=model_version
+            champion_art,
+            model_name=model_name,
+            model_version=model_version,
+            target_name=target_name,
         )
         manifest = build_and_validate_manifest(
             report,
@@ -187,6 +201,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--model-version", default="v1")
     parser.add_argument("--model-name", default="nyc-taxi-fare-lgbm")
     parser.add_argument("--scikit-learn-version", default="1.6.1")
+    parser.add_argument("--report-filename", default="benchmark_report.json")
+    parser.add_argument("--artifact-filename", default="champion_model.joblib")
+    parser.add_argument("--target-name", default="fare_amount")
     args = parser.parse_args(argv)
 
     manifest = publish_model_version(
@@ -195,6 +212,9 @@ def main(argv: list[str] | None = None) -> None:
         model_version=args.model_version,
         model_name=args.model_name,
         scikit_learn_version=args.scikit_learn_version,
+        report_filename=args.report_filename,
+        artifact_filename=args.artifact_filename,
+        target_name=args.target_name,
     )
     print(json.dumps(manifest, indent=2))
 

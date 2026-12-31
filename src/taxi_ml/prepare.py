@@ -360,6 +360,7 @@ def run_prepare(spark: SparkSession, args: dict[str, Any]) -> dict[str, Any]:
         "is_metered_or_flat_rate",
         "is_clean_train_eligible",
         "fare_amount",
+        "duration_minutes",
         *ALL_FEATURE_COLUMNS,
     ]
     mart_df = (
@@ -499,6 +500,21 @@ def run_prepare(spark: SparkSession, args: dict[str, Any]) -> dict[str, Any]:
             "pool_rows": int(pool_rows),
             "target_rows": int(target_rows),
             "sampled_rows": int(written_rows),
+        }
+
+    hourly_demand_fqn = f"{cat}.{db}.mart_hourly_demand"
+    if spark.catalog.tableExists(hourly_demand_fqn):
+        hd_path = f"{out_prefix}/hourly_demand"
+        hd_df = spark.table(hourly_demand_fqn)
+        hd_df.coalesce(4).write.mode("overwrite").option(
+            "compression", "snappy"
+        ).parquet(hd_path)
+        hd_rows = spark.read.parquet(hd_path).count()
+        split_summary["hourly_demand"] = {
+            "path": hd_path,
+            "pool_rows": int(hd_rows),
+            "target_rows": int(hd_rows),
+            "sampled_rows": int(hd_rows),
         }
 
     persisted_mart.unpersist()

@@ -542,7 +542,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--mode",
-        choices=("benchmark", "baseline"),
+        choices=("benchmark", "baseline", "eta", "demand", "anomaly", "extensions"),
         default="benchmark",
     )
     parser.add_argument("--max-train-rows", type=int, default=None)
@@ -554,7 +554,17 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--mlflow-s3-prefix", default=None)
     parser.add_argument("--mlflow-experiment", default="nyc-taxi-fare-prediction")
     parser.add_argument("--git-commit-sha", default=None)
+    parser.add_argument("--eta-output-dir", default=None)
+    parser.add_argument("--demand-output-dir", default=None)
+    parser.add_argument("--anomaly-output-dir", default=None)
+    parser.add_argument("--hourly-demand-dir", default=None)
+    parser.add_argument("--fare-model-uri", default=None)
+    parser.add_argument("--eta-registry-uri", default=None)
+    parser.add_argument("--anomaly-staging-uri", default=None)
     args, _ = parser.parse_known_args(argv)
+
+    enable_mlflow = _parse_bool(args.enable_mlflow)
+    out_base = str(args.output_dir).rstrip("/")
 
     if args.mode == "baseline":
         summary = train_baselines(
@@ -562,7 +572,7 @@ def main(argv: list[str] | None = None) -> None:
             output_dir=args.output_dir,
             random_state=args.random_state,
         )
-    else:
+    elif args.mode == "benchmark":
         summary = run_full_benchmark(
             dataset_dir=args.dataset_dir,
             output_dir=args.output_dir,
@@ -570,12 +580,74 @@ def main(argv: list[str] | None = None) -> None:
             max_train_rows=args.max_train_rows,
             n_estimators=args.n_estimators,
             ablation_estimators=args.ablation_estimators,
-            enable_mlflow=_parse_bool(args.enable_mlflow),
+            enable_mlflow=enable_mlflow,
             mlflow_tracking_uri=args.mlflow_tracking_uri,
             mlflow_s3_prefix=args.mlflow_s3_prefix,
             mlflow_experiment=args.mlflow_experiment,
             git_commit_sha=args.git_commit_sha,
         )
+    else:
+        from taxi_ml.anomaly import run_fare_anomaly_scoring
+        from taxi_ml.demand import run_demand_benchmark
+        from taxi_ml.eta import run_eta_benchmark
+
+        eta_out = args.eta_output_dir or f"{out_base}/eta"
+        demand_out = args.demand_output_dir or f"{out_base}/demand"
+        anomaly_out = args.anomaly_output_dir or f"{out_base}/anomaly"
+        hd_dir = (
+            args.hourly_demand_dir
+            or f"{str(args.dataset_dir).rstrip('/')}/hourly_demand"
+        )
+        anomaly_staging = (
+            args.anomaly_staging_uri or f"{anomaly_out.rstrip('/')}/anomalies.parquet"
+        )
+
+        ext_summary: dict[str, Any] = {}
+        if args.mode in ("eta", "extensions"):
+            ext_summary["eta"] = run_eta_benchmark(
+                dataset_dir=args.dataset_dir,
+                output_dir=eta_out,
+                random_state=args.random_state,
+                max_train_rows=args.max_train_rows,
+                n_estimators=min(args.n_estimators, 800),
+                enable_mlflow=enable_mlflow,
+                mlflow_tracking_uri=args.mlflow_tracking_uri,
+                mlflow_s3_prefix=args.mlflow_s3_prefix,
+                git_commit_sha=args.git_commit_sha,
+                registry_uri=args.eta_registry_uri,
+            )
+            gc.collect()
+
+        if args.mode in ("demand", "extensions"):
+            ext_summary["demand"] = run_demand_benchmark(
+                hourly_demand_dir=hd_dir,
+                output_dir=demand_out,
+                random_state=args.random_state,
+                n_estimators=min(args.n_estimators, 800),
+                enable_mlflow=enable_mlflow,
+                mlflow_tracking_uri=args.mlflow_tracking_uri,
+                mlflow_s3_prefix=args.mlflow_s3_prefix,
+                git_commit_sha=args.git_commit_sha,
+            )
+            gc.collect()
+
+        if args.mode in ("anomaly", "extensions"):
+            if not args.fare_model_uri:
+                raise ValueError("--fare-model-uri is required for anomaly/extensions")
+            ext_summary["anomaly"] = run_fare_anomaly_scoring(
+                dataset_dir=args.dataset_dir,
+                fare_model_uri=args.fare_model_uri,
+                output_dir=anomaly_out,
+                staging_parquet_uri=anomaly_staging,
+                random_state=args.random_state,
+                enable_mlflow=enable_mlflow,
+                mlflow_tracking_uri=args.mlflow_tracking_uri,
+                mlflow_s3_prefix=args.mlflow_s3_prefix,
+                git_commit_sha=args.git_commit_sha,
+            )
+            gc.collect()
+
+        summary = ext_summary[args.mode] if args.mode != "extensions" else ext_summary
     print(json.dumps(summary, indent=2))
 
 

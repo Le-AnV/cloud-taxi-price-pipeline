@@ -282,6 +282,7 @@ def apply_preprocessing_pandas(
             "is_metered_or_flat_rate": is_metered_or_flat.to_numpy(),
             "is_clean_train_eligible": tier2_mask.astype(np.int64).to_numpy(),
             "fare_amount": work["fare_amount"].to_numpy(dtype=np.float64),
+            "duration_minutes": work["duration_minutes"].to_numpy(dtype=np.float64),
         },
         index=work.index,
     )
