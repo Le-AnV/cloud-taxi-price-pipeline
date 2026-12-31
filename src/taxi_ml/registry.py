@@ -54,6 +54,42 @@ def export_serving_payload(
     }
 
 
+def export_quantile_serving_payload(
+    bundle: Any,
+    *,
+    model_name: str,
+    model_version: str,
+    target_name: str = "fare_amount",
+    confidence_level: float = 0.80,
+) -> dict[str, Any]:
+    """Extract a self-contained CQR quantile dict with zero taxi_ml class refs."""
+    if isinstance(bundle, dict) and bundle.get("artifact_format") == (
+        "taxi_quantile_serving_v1"
+    ):
+        return {
+            **bundle,
+            "model_name": model_name,
+            "model_version": model_version,
+            "target_name": target_name,
+            "confidence_level": float(confidence_level),
+        }
+    return {
+        "artifact_format": "taxi_quantile_serving_v1",
+        "model_name": model_name,
+        "model_version": model_version,
+        "target_name": target_name,
+        "feature_contract_version": FEATURE_CONTRACT_VERSION,
+        "feature_columns": list(bundle.feature_columns),
+        "preprocessor": bundle.preprocessor,
+        "model_p10": bundle.model_p10,
+        "model_p50": bundle.model_p50,
+        "model_p90": bundle.model_p90,
+        "q_hat": float(bundle.q_hat),
+        "min_fare": float(bundle.min_fare),
+        "confidence_level": float(confidence_level),
+    }
+
+
 def build_and_validate_manifest(
     report: dict[str, Any],
     *,
@@ -118,6 +154,52 @@ def _upload_s3_file(local_path: Path, s3_uri: str, content_type: str) -> None:
     )
 
 
+def publish_quantiles_artifact(
+    benchmark_dir: str,
+    registry_uri: str,
+    *,
+    model_version: str = "v1",
+    model_name: str = "nyc-taxi-fare-cqr",
+    quantiles_filename: str = "quantile_models.joblib",
+    target_name: str = "fare_amount",
+    confidence_level: float = 0.80,
+) -> str:
+    """Export self-contained CQR quantiles.joblib without touching manifest/model."""
+    bench_str = benchmark_dir.rstrip("/")
+    reg_str = registry_uri.rstrip("/")
+    version_prefix = f"{reg_str}/{model_version}"
+
+    with tempfile.TemporaryDirectory() as td:
+        work = Path(td)
+        if bench_str.startswith("s3://"):
+            quantiles_in = work / quantiles_filename
+            _download_s3_file(f"{bench_str}/{quantiles_filename}", quantiles_in)
+        else:
+            quantiles_in = Path(bench_str) / quantiles_filename
+
+        bundle = joblib.load(quantiles_in)
+        payload = export_quantile_serving_payload(
+            bundle,
+            model_name=model_name,
+            model_version=model_version,
+            target_name=target_name,
+            confidence_level=confidence_level,
+        )
+
+        if reg_str.startswith("s3://"):
+            quantiles_out = work / "quantiles.joblib"
+            joblib.dump(payload, quantiles_out)
+            dest_uri = f"{version_prefix}/quantiles.joblib"
+            _upload_s3_file(quantiles_out, dest_uri, "application/octet-stream")
+            return dest_uri
+
+        out_dir = Path(version_prefix)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        dest_path = out_dir / "quantiles.joblib"
+        joblib.dump(payload, dest_path)
+        return str(dest_path)
+
+
 def publish_model_version(
     benchmark_dir: str,
     registry_uri: str,
@@ -128,6 +210,8 @@ def publish_model_version(
     report_filename: str = "benchmark_report.json",
     artifact_filename: str = "champion_model.joblib",
     target_name: str = "fare_amount",
+    quantiles_filename: str | None = None,
+    confidence_level: float = 0.80,
 ) -> dict[str, Any]:
     """Export serving payload + validated manifest.json to local or S3 registry."""
     bench_str = benchmark_dir.rstrip("/")
@@ -189,6 +273,17 @@ def publish_model_version(
                 encoding="utf-8",
             )
 
+    if quantiles_filename:
+        publish_quantiles_artifact(
+            benchmark_dir=bench_str,
+            registry_uri=reg_str,
+            model_version=model_version,
+            model_name=f"{model_name}-cqr",
+            quantiles_filename=quantiles_filename,
+            target_name=target_name,
+            confidence_level=confidence_level,
+        )
+
     return manifest
 
 
@@ -204,7 +299,25 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--report-filename", default="benchmark_report.json")
     parser.add_argument("--artifact-filename", default="champion_model.joblib")
     parser.add_argument("--target-name", default="fare_amount")
+    parser.add_argument("--quantiles-filename", default=None)
+    parser.add_argument("--confidence-level", type=float, default=0.80)
+    parser.add_argument("--quantiles-only", action="store_true")
     args = parser.parse_args(argv)
+
+    if args.quantiles_only:
+        if not args.quantiles_filename:
+            parser.error("--quantiles-filename is required with --quantiles-only")
+        dest = publish_quantiles_artifact(
+            benchmark_dir=args.benchmark_dir,
+            registry_uri=args.registry_uri,
+            model_version=args.model_version,
+            model_name=args.model_name,
+            quantiles_filename=args.quantiles_filename,
+            target_name=args.target_name,
+            confidence_level=args.confidence_level,
+        )
+        print(json.dumps({"quantiles_uri": dest}, indent=2))
+        return
 
     manifest = publish_model_version(
         benchmark_dir=args.benchmark_dir,
@@ -215,6 +328,8 @@ def main(argv: list[str] | None = None) -> None:
         report_filename=args.report_filename,
         artifact_filename=args.artifact_filename,
         target_name=args.target_name,
+        quantiles_filename=args.quantiles_filename,
+        confidence_level=args.confidence_level,
     )
     print(json.dumps(manifest, indent=2))
 
