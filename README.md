@@ -61,35 +61,7 @@ Verified across live S3 Bronze files, Silver DQ reports (`silver/_dq_reports/*.j
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    S3B[("S3 Bronze<br/>raw CSV/Parquet")] -- "Object Created" --> EB["EventBridge Rule<br/>taxi-dev-bronze-ingest"]
-    EB --> SFN
-
-    subgraph SFN["Step Functions: taxi-etl (Standard)"]
-        direction TB
-        P["ParseEvent<br/>(ASL intrinsics)"] --> G1["Glue 5.0: BronzeToSilver<br/>(.sync + Retry/Catch)"]
-        G1 --> R["ReadDQReport<br/>(S3 getObject)"]
-        R --> DQ{"DataQualityGate<br/>(passed == true?)"}
-        DQ -- yes --> G2["Glue 5.0: SilverToGold<br/>(.sync + BATCH_MONTHS)"]
-        DQ -- no --> FAIL["NotifyFailure (SNS)<br/>→ PipelineFailed"]
-        G2 --> BM["Athena: BuildMarts<br/>(view + 4 parallel marts)"]
-        BM --> OK["NotifySuccess (SNS)"]
-    end
-
-    BF["Backfill State Machine<br/>(Distributed Map, Max=1)"] -. "reprocess" .-> SFN
-    MT["Weekly Maintenance<br/>(OPTIMIZE + VACUUM)"] -. "Sunday 03:00 UTC" .-> ATH
-    G1 --> SI[("Silver Iceberg<br/>trips_clean + trips_rejected")]
-    G2 --> GI[("Gold Iceberg<br/>Star Schema v2 + marts")]
-    BM --> ATH["Athena Workgroup<br/>taxi-dev-bi (10 GiB cap)"]
-    GI --> ATH
-    ATH --> PBI["Power BI<br/>(ODBC Import mode)"]
-    GI --> MLP["Glue 5.0: ml-prepare<br/>(mart_ml_trip_features)"]
-    MLP --> MLT["Glue 5.0: ml-train<br/>(LightGBM/XGBoost/CQR + MLflow S3)"]
-    MLT --> REG[("S3 Model Registry<br/>fare/v1 + quantiles + eta/v1")]
-    REG --> APP["FastAPI + React 19/Leaflet<br/>(OSRM + Fare + CQR + ETA)"]
-    SFN -. "ExecutionsFailed / Glue state" .-> CW["CloudWatch Alarms<br/>& SNS Alerts"]
-```
+![NYC Taxi Lakehouse and ML Architecture](docs/assets/aws_data_pipeline_architecture_v2.png)
 
 *Terraform-managed event-driven orchestration (`infra/modules/orchestration/`, `infra/statemachine/`). Zero Lambda triggers — see [docs/architecture/overview.md](docs/architecture/overview.md) and [ADR 0004](docs/architecture/adr/0004-step-functions-over-lambda.md). For the historical v1 diagram, see [docs/assets/aws_data_pipeline_architecture_v1.png](docs/assets/aws_data_pipeline_architecture_v1.png).*
 
